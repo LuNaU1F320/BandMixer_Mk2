@@ -50,6 +50,9 @@ final class AppModel {
             let files = try track.stems.map { try library.resolve($0) }
             sendLibrary()
             await player.load(files, settings: try track.settings.validated(), master: library.snapshot.masterVolume)
+            if loadedID == id, let current = library.snapshot.tracks.first(where: { $0.id == id }) {
+                player.apply(try current.settings.validated(), master: library.snapshot.masterVolume)
+            }
             sendPlayback()
         } catch { showError(error) }
     }

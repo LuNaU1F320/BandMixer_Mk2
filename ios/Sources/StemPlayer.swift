@@ -21,11 +21,12 @@ private final class StemFeeder: @unchecked Sendable {
     private var ended = false
 
     init(files: [URL], buffer: PlaybackBuffer, total: Int64, start: Int64, range: Range<Int64>?, looping: Bool) throws {
-        self.buffer = buffer; self.total = total; next = start; self.range = range; self.looping = looping
+        let position = range.map { $0.contains(start) ? start : $0.lowerBound } ?? start
+        self.buffer = buffer; self.total = total; next = position; self.range = range; self.looping = looping
         readers = []
         do { for file in files { readers.append(try FileHandle(forReadingFrom: file)) } }
         catch { readers.forEach { try? $0.close() }; throw error }
-        BandMixerResetPlayback(buffer.handle, start)
+        BandMixerResetPlayback(buffer.handle, position)
         queue.sync { fill() }
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now(), repeating: .milliseconds(10))

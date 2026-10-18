@@ -84,6 +84,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
+        LSRequiresIPhoneOS: true
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes: [audio, processing]
         BGTaskSchedulerPermittedIdentifiers:
@@ -117,6 +118,8 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_NAME: BandMixerTests
         PRODUCT_MODULE_NAME: BandMixerTests
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/BandMixer.app/BandMixer
+        BUNDLE_LOADER: $(TEST_HOST)
         SWIFT_OBJC_BRIDGING_HEADER: Native/BandMixer-Bridging-Header.h
 schemes:
   BandMixer:
