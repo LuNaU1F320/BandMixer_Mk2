@@ -7,7 +7,7 @@ Swift·WKWebView와 C++ 오디오 코어를 사용하는 iPhone·iPad 공용 앱
 | iPhone XS · iOS 18 | 전경 처리, 자동 잠금 방지, 실제 백그라운드 진입 시 취소 | 백그라운드 재생 |
 | iPad Air 3 · iPadOS 26.7 | `BGContinuedProcessingTask` CPU 처리, 시스템 거절 시 전경 전환 | 백그라운드 재생 |
 
-**현재 제공하는 것은 소스와 빌드 구성입니다.** iOS 컴파일·서명·설치·유튜브 로컬 추출·두 기기의 청취 및 백그라운드 동작은 직접 검증 전입니다. Windows 호스트 검사와 구분한 결과는 [VALIDATION.md](VALIDATION.md)에 기록합니다.
+**Actions 실행 [39175192680](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39175192680)에서 iOS 18·26 시뮬레이터 검사와 서명 없는 기기용 Archive를 통과했습니다.** 각 OS에서 웹/브리지, 실제 SCNet·FLAC·Android 기준 비교, 라이브러리 복구, 설정과 URL 검사를 통과했습니다. 이 실행은 유튜브 네트워크 검사를 명시적으로 생략했으며, 앞선 실행에서 유튜브 로컬 추출은 실패했습니다. Apple 서명·TestFlight 설치·두 기기의 청취 및 백그라운드 동작은 미검증입니다. 상세 결과는 [VALIDATION.md](VALIDATION.md)에 기록합니다.
 
 ## 구현 내용과 제한
 
@@ -89,7 +89,7 @@ cd ..
 bash ios/scripts/test-simulators.sh
 ```
 
-버전·리비전 및 다운로드 해시는 `dependencies.json`, `Podfile`, `Gemfile`, `project.yml`에 있습니다. 생성 프로젝트·Pods·산출물은 무시된 생성 폴더에 둡니다. 첫 성공 빌드의 잠금 파일은 artifact에서 회수해 검토할 수 있습니다.
+버전·리비전 및 다운로드 해시는 `dependencies.json`, `Podfile`, `Gemfile`, `project.yml`에 있습니다. `Podfile.lock`과 `Gemfile.lock`은 실제 macOS 의존성 설치 결과를 저장소에 고정했습니다. 생성 프로젝트·Pods·산출물은 무시된 생성 폴더에 둡니다.
 
 ## 두 기기의 수동 검사
 
