@@ -46,7 +46,7 @@ void BandMixerRenderPlayback(BandMixerPlayback p, int count, float* left, float*
         for (int stem=0; stem<4; ++stem) { l+=s[stem*2]*gains[stem]; rr+=s[stem*2+1]*gains[stem]; }
         left[i] = std::clamp(l*master,-1.f,1.f); right[i] = std::clamp(rr*master,-1.f,1.f);
     }
-    std::fill(left+available,left+count,0); std::fill(right+available,right+count,0);
+    std::fill(left+available,left+count,0.f); std::fill(right+available,right+count,0.f);
     if (available) r->position.store(r->positions[(read+available-1)%capacity], std::memory_order_relaxed);
     r->read.store(read+available,std::memory_order_release);
 }

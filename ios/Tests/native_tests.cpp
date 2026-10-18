@@ -55,16 +55,19 @@ int main(int argc,char** argv) {
         file.seekg(0); std::vector<int16_t> pcm(bytes/2); file.read(reinterpret_cast<char*>(pcm.data()),bytes);
         std::vector<float> wave(2*segment),spec(inputFloats),output(outputFloats);
         for (size_t i=0;i<bytes/4;++i) { wave[i]=pcm[2*i]/32768.f; wave[segment+i]=pcm[2*i+1]/32768.f; }
-        ScnetDSP dsp; auto norm=dsp.forward(wave.data(),spec.data());
+        std::atomic<bool> cancelled{false}; ScnetDSP dsp(&cancelled); auto norm=dsp.forward(wave.data(),spec.data());
         std::ofstream(root/"forward.f32",std::ios::binary).write(reinterpret_cast<const char*>(spec.data()),spec.size()*4);
         std::ofstream meta(root/"normalization.txt"); meta.precision(12); meta<<norm.mean<<" "<<norm.std; meta.close();
         for (int stem=0;stem<4;++stem) std::copy(spec.begin(),spec.end(),output.begin()+stem*inputFloats);
         const float* restored=dsp.inverse(output.data(),norm);
         std::ofstream(root/"roundtrip.f32",std::ios::binary).write(reinterpret_cast<const char*>(restored),8*segment*4);
-        std::fill(wave.begin(),wave.end(),0); norm=dsp.forward(wave.data(),spec.data());
+        std::fill(wave.begin(),wave.end(),0.f); norm=dsp.forward(wave.data(),spec.data());
         output[0]=std::numeric_limits<float>::quiet_NaN(); restored=dsp.inverse(output.data(),norm);
         check(norm.mean==0 && norm.std==0,"silence normalization");
         for (int i=0;i<8*segment;++i) check(restored[i]==0,"silence cannot reuse previous inference");
+        cancelled = true; bool stopped = false;
+        try { dsp.forward(wave.data(),spec.data()); } catch (const std::runtime_error&) { stopped = true; }
+        check(stopped,"FFT processing must observe cancellation");
         std::cout<<"PASS ring, gains, cursor, overlap, silence; DSP fixtures written\n";
         return 0;
     } catch (const std::exception& e) { std::cerr<<e.what()<<"\n"; return 1; }

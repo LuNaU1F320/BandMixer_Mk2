@@ -77,6 +77,7 @@ final class SeparationJobs {
     private var operation: Task<(String, Int64), Error>?
     private var backgroundTask: BGTask?
     private var backgroundRequested = false
+    private var backgroundRegistered = false
     private var stopReason: String?
     private var previousIdleSetting = false
     private var cleanupTask: UIBackgroundTaskIdentifier = .invalid
@@ -87,13 +88,14 @@ final class SeparationJobs {
 
     init(library: LibraryStore) {
         self.library = library
-        if library.recoveredInterruptedJob { status = JobStatus(stage: "interrupted", detail: "이전 미완료 작업을 정리했습니다. 원곡을 선택해 다시 시도해 주세요.") }
+        if library.recoveredInterruptedJob { status = JobStatus(stage: "cancelled", detail: "이전 미완료 작업을 정리했습니다. 원곡을 선택해 다시 시도해 주세요.") }
     }
     func registerBackgroundTask() {
         if #available(iOS 26.0, *) {
             let registered = BGTaskScheduler.shared.register(forTaskWithIdentifier: taskIdentifier, using: .main) { [weak self] task in
                 Task { @MainActor in self?.accept(task) }
             }
+            backgroundRegistered = registered
             if !registered { status = JobStatus(stage: "notice", detail: "백그라운드 작업 등록에 실패했습니다. 전경 처리로 실행합니다.") }
         }
     }
@@ -106,7 +108,7 @@ final class SeparationJobs {
         UIApplication.shared.isIdleTimerDisabled = true
         status = JobStatus(active: true, stage: "starting", detail: "분리 작업을 준비하고 있습니다.")
         onChange?()
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, *), backgroundRegistered {
             let request = BGContinuedProcessingTaskRequest(identifier: taskIdentifier, title: "BandMixer 음원 분리", subtitle: "유튜브·파일 음원을 4파트로 분리합니다.")
             request.strategy = .fail
             do { backgroundRequested = true; try BGTaskScheduler.shared.submit(request); return }
@@ -188,7 +190,7 @@ final class SeparationJobs {
         self.id = nil; source = nil; token = nil; worker = nil; operation = nil; backgroundRequested = false
         endCleanupTime()
         UIApplication.shared.isIdleTimerDisabled = previousIdleSetting
-        status = JobStatus(stage: success ? "complete" : "error", detail: detail, progress: success ? 1 : nil)
+        status = JobStatus(stage: success ? "complete" : (stopReason == nil ? "error" : "cancelled"), detail: detail, progress: success ? 1 : nil)
         onChange?()
     }
     private func endCleanupTime() {

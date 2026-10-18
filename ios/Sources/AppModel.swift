@@ -16,7 +16,7 @@ final class AppModel {
         jobs.onRegistered = { [weak self] id in
             guard let self else { return }
             self.sendLibrary()
-            if UIApplication.shared.applicationState != .background { Task { @MainActor in await self.load(id) } }
+            if UIApplication.shared.applicationState == .active { Task { @MainActor in await self.load(id) } }
         }
         jobs.registerBackgroundTask()
         poll = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in

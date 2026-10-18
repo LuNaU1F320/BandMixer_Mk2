@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD/build/deps"
 for sdk in iphoneos iphonesimulator; do
-  if [[ "$sdk" == iphoneos ]]; then arch=arm64; else arch=x86_64; fi
+  if [[ "$sdk" == iphoneos ]]; then arch=arm64; else arch=$(uname -m); fi
   cmake -S "$root/flac" -B "$root/flac-$sdk" -G Xcode \
     -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_OSX_ARCHITECTURES="$arch" \
     -DCMAKE_OSX_DEPLOYMENT_TARGET=18.0 -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO \

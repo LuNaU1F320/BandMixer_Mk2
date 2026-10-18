@@ -89,7 +89,7 @@ public:
         return {mean, std};
     }
     const float* inverse(const float* output, Normalization n) {
-        std::fill(waveform.begin(), waveform.end(), 0);
+        std::fill(waveform.begin(), waveform.end(), 0.f);
         if (n.mean == 0 && n.std == 0) return waveform.data();
         for (int stem = 0; stem < 4; ++stem) for (int ch = 0; ch < 2; ++ch) {
             const float* real = output+(stem*4+ch*2)*plane;
@@ -131,10 +131,10 @@ public:
     void advance(int count) {
         for (int ch = 0; ch < 8; ++ch) {
             float* p = sums.data()+ch*segment;
-            std::move(p+count, p+segment, p); std::fill(p+segment-count, p+segment, 0);
+            std::move(p+count, p+segment, p); std::fill(p+segment-count, p+segment, 0.f);
         }
         std::move(weights.begin()+count, weights.end(), weights.begin());
-        std::fill(weights.end()-count, weights.end(), 0);
+        std::fill(weights.end()-count, weights.end(), 0.f);
     }
 };
 }

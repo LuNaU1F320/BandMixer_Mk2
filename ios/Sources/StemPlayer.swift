@@ -188,7 +188,7 @@ final class StemPlayer {
     func snapshot() -> PlaybackState {
         state.position = Double(BandMixerPlaybackPosition(buffer.handle)) / 44100
         if let (ended, failure) = feeder?.state() {
-            if let failure { state.error = failure; pause() }
+            if let failure { state.error = failure; state.ready = false; pause() }
             if ended && state.playing {
                 if endObserved == nil { endObserved = Date() }
                 if Date().timeIntervalSince(endObserved!) > max(0.2, timePitch.auAudioUnit.latency) { pause() }

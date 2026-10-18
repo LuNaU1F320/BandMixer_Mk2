@@ -41,6 +41,7 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
     let model: AppModel
     private var web: WKWebView!
     private var picking = false
+    private var pageReady = false
     init(model: AppModel) { self.model = model; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
     override func viewDidLoad() {
@@ -59,7 +60,7 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
                 web.leadingAnchor.constraint(equalTo: view.leadingAnchor), web.trailingAnchor.constraint(equalTo: view.trailingAnchor)
             ])
             model.emit = { [weak self] callback, payload in
-                guard let name = try? JSONEncoder().encode(callback), let key = String(data: name, encoding: .utf8), let value = String(data: payload, encoding: .utf8) else { return }
+                guard self?.pageReady == true, let name = try? JSONEncoder().encode(callback), let key = String(data: name, encoding: .utf8), let value = String(data: payload, encoding: .utf8) else { return }
                 self?.web.evaluateJavaScript("window.__bandmixerReceive(\(key),\(value));", completionHandler: nil)
             }
             web.load(URLRequest(url: URL(string: "bandmixer://app/web/index.html")!))
@@ -68,6 +69,7 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
     func receive(_ message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.protocol == "bandmixer", message.frameInfo.securityOrigin.host == "app",
               let body = message.body as? [String: Any], let command = body["command"] as? String, let args = body["args"] as? [Any] else { return }
+        if command == "ready" { pageReady = true }
         model.command(command, args: args) { [weak self] in self?.pick() }
     }
     private func pick() {
@@ -84,7 +86,7 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
         let url = navigationAction.request.url
         decisionHandler(url?.scheme == "bandmixer" && url?.host == "app" ? .allow : .cancel)
     }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { pageReady = false; webView.reload() }
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
         let alert = UIAlertController(title: "BandMixer", message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "확인", style: .default) { _ in completionHandler() }); present(alert, animated: true)
