@@ -1,15 +1,104 @@
-# BandMixer Mk2 iOS — 구현 전
+# BandMixer Mk2 iOS · iPadOS
 
-이 폴더는 iPhone·iPad용 소스를 위한 자리입니다. 현재 Swift 소스, Xcode 프로젝트, IPA, Actions 워크플로는 없습니다.
+Swift·WKWebView와 C++ 오디오 코어를 사용하는 iPhone·iPad 공용 앱입니다. Android 웹 화면·SCNet 모델·테스트 기준 데이터를 빌드할 때 복사하며 Android와 PC 원본은 변경하지 않습니다.
 
-## 확정한 방향
+| 기기/OS | 음원 분리 | 음악 재생 |
+|---|---|---|
+| iPhone XS · iOS 18 | 전경 처리, 자동 잠금 방지, 실제 백그라운드 진입 시 취소 | 백그라운드 재생 |
+| iPad Air 3 · iPadOS 26.7 | `BGContinuedProcessingTask` CPU 처리, 시스템 거절 시 전경 전환 | 백그라운드 재생 |
 
-- iOS 18 이상을 지원하는 하나의 앱을 두 기기에 설치합니다.
-- iPhone XS·iOS 18: 전경 분리. 분리 중 자동 잠금을 방지하고 백그라운드 진입 시 안전하게 중단합니다.
-- iPad Air 3·iPadOS 26.7: `BGContinuedProcessingTask`로 백그라운드 CPU 분리를 지원합니다. 시스템 거절 시 전경으로 전환하며 지속 실행은 보장하지 않습니다.
-- 공통: SCNet 4파트 오프라인 분리·FLAC 저장·믹서·배속·A/B 반복·백그라운드 음악 재생.
-- YouTubeKit의 로컬 추출을 사용하며 외부 추출 서버는 사용하지 않습니다. 실제 다운로드 성공은 별도 검증합니다.
-- Android 웹 화면·모델·기준 데이터를 재사용하고 Swift·WKWebView로 네이티브 기능을 연결합니다.
-- Windows에서 개발하고 GitHub Actions macOS 러너에서 빌드·서명한 뒤 TestFlight로 설치합니다.
+**현재 제공하는 것은 소스와 빌드 구성입니다.** iOS 컴파일·서명·설치·유튜브 로컬 추출·두 기기의 청취 및 백그라운드 동작은 직접 검증 전입니다. Windows 호스트 검사와 구분한 결과는 [VALIDATION.md](VALIDATION.md)에 기록합니다.
 
-Apple Developer 가입과 서명 설정이 필요합니다. 두 기기의 분리 속도·메모리·청취, iPad의 실제 백그라운드 처리는 아직 검증하지 않았습니다. Android 구현 기준은 [Android README](../android/README.md)를 참고합니다.
+## 구현 내용과 제한
+
+- 파일 선택·유튜브 URL → 44.1kHz 스테레오 PCM → SCNet CPU 추론 → 4파트 PCM16 FLAC 저장.
+- 보컬·드럼·베이스·나머지 순서, 기존 Android와 같은 정규화/STFT/역변환/10% 중첩 합성. 모델 크기·SHA-256을 빌드와 실행 시 검사합니다.
+- C++ ONNX API의 실행 취소 기능을 사용합니다. Objective-C API에 없는 추론 종료를 연결하기 위해 `onnxruntime-c` 1.17.1을 사용하며 CPU 공급자만 등록합니다.
+- 청크 단위 추론과 스트리밍 FLAC. 일반 오디오는 AVAudioConverter로 변환하며 표준 저장 FLAC은 libFLAC으로 디코딩합니다.
+- 네 파트를 공통 위치로 읽고 단일 실시간 출력에서 혼합합니다. 볼륨·뮤트는 이미 큐에 들어간 음원에도 반영됩니다. 배속 0.5~1.5, 탐색·전체 반복·A/B 반복을 지원합니다.
+- 실시간 콜백에는 파일 I/O·동적 할당·락이 없습니다. 전화 및 오디오 출력 변경 시 재생을 멈춥니다.
+- YouTubeKit 로컬 추출만 사용합니다. 외부 추출 서버는 사용하지 않습니다. M4A 스트림이 없거나 서버 변경으로 추출기가 실패하면 오류를 표시합니다. 최대 3회 시도하며 같은 주소의 길이·검증자를 확인할 수 있을 때만 이어받습니다.
+- 라이브러리는 저장 성공 후 메모리 상태를 발행합니다. 네 FLAC과 라이브러리 기록이 완료되어야 곡이 등록됩니다. 취소 시 이전 완료 곡과 선택한 원본은 보존합니다.
+- 앱이 종료되면 다음 시작에서 `.pending` 및 표시된 미완료 결과만 정리합니다. 중단 지점 이어하기·플랫폼 간 저장 데이터 이전·WAV 라이브러리 가져오기/일괄 변환은 포함하지 않습니다.
+- 분리 작업은 화면과 독립적으로 소유합니다. iOS 26 이상에서도 시스템이 작업을 중단할 수 있으며 강제 종료 후 자동 재개는 지원하지 않습니다. 잠금 중 읽기를 위해 앱 파일은 최초 기기 잠금 해제 후 접근 가능한 보호 방식을 사용합니다.
+
+## Windows에서 GitHub Actions 실행
+
+1. 변경 파일을 검토하고 GitHub에 commit/push합니다. 워크플로 추가에는 GitHub 인증의 `workflow` 권한이 필요할 수 있습니다. GitHub Desktop을 사용하거나 `gh auth refresh -h github.com -s workflow`로 인증을 갱신합니다.
+2. 저장소 **Actions → iOS app build and TestFlight → Run workflow**를 선택합니다.
+3. 처음에는 `upload_testflight=false`, `youtube_smoke=false`로 실행합니다. 비공개 저장소의 macOS 사용량·산출물 저장량은 계정 무료 할당량을 사용합니다.
+4. 워크플로는 `macos-15`의 Xcode 26.2를 선택합니다. 모델·의존성 준비 후 DSP/브리지 검사, iOS 18 iPhone 및 iOS 26 iPad 시뮬레이터 검사를 실행합니다. 필요한 런타임이 없으면 생략하지 않고 실패합니다.
+5. `BandMixer-unsigned.xcarchive`는 서명 없는 빌드 확인용이며 아이폰에 바로 설치할 수 있는 IPA가 아닙니다.
+6. `youtube_smoke=true`를 선택하면 Android와 같은 공개 19초 영상의 로컬 추출·M4A 다운로드·디코딩을 추가 검사합니다. 기본 실행에서는 이 네트워크 검사만 명시적으로 생략합니다.
+
+로그와 `.xcresult`, 잠금 파일, Archive는 3일간 Actions artifact로 보존합니다. 시뮬레이터 성공은 실제 A12 기기의 성능·백그라운드 정책을 보증하지 않습니다.
+
+## Apple 서명과 TestFlight 설정
+
+Apple Developer Program 유료 가입과 App Store Connect 접근 권한이 필요합니다. 가입·약관 동의·키 발급은 계정 소유자가 수행합니다. 비밀 키를 채팅이나 Git에 붙이지 않습니다.
+
+1. Apple Developer에서 명시적 App ID를 등록하고 App Store Connect에 iOS 앱을 만듭니다. 기본 Bundle ID는 기존 Android 식별자와 같은 `app.bandmixer.mk2`입니다. 다른 ID를 등록했다면 GitHub 변수 `IOS_BUNDLE_ID`에 그 값을 설정합니다.
+2. Windows OpenSSL로 CSR과 개인 키를 생성하고 Apple Distribution 인증서를 발급합니다.
+3. 해당 App ID의 App Store Connect 배포 프로비저닝 프로파일을 생성합니다. CPU 백그라운드 작업에는 GPU 권한을 추가하지 않습니다.
+4. App Store Connect API 키를 발급하고 아래 변수·Secrets를 저장소 설정에 추가합니다.
+
+| 종류 | 이름 | 내용 |
+|---|---|---|
+| Variable | `IOS_TEAM_ID` | Apple Team ID |
+| Variable | `IOS_BUNDLE_ID` | 기본 ID를 변경했을 때 등록한 Bundle ID |
+| Secret | `IOS_CERTIFICATE_BASE64` | 개인 키가 포함된 배포 인증서 P12의 Base64 |
+| Secret | `IOS_CERTIFICATE_PASSWORD` | P12 암호 |
+| Secret | `IOS_PROFILE_BASE64` | 배포 `.mobileprovision`의 Base64 |
+| Secret | `ASC_KEY_ID` | App Store Connect API Key ID |
+| Secret | `ASC_ISSUER_ID` | API Issuer ID |
+| Secret | `ASC_PRIVATE_KEY_BASE64` | API `.p8` 파일의 Base64 |
+
+PowerShell에서 파일을 출력하지 않고 Secret으로 전달하는 예:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes('F:\서명자료\distribution.p12')) | gh secret set IOS_CERTIFICATE_BASE64 -R LuNaU1F320/BandMixer_Mk2
+gh secret set IOS_CERTIFICATE_PASSWORD -R LuNaU1F320/BandMixer_Mk2
+```
+
+CSR/P12 생성 예시는 별도 안전한 로컬 폴더에서 직접 실행합니다. OpenSSL은 Git 설치 버전도 사용할 수 있습니다.
+
+```powershell
+& 'C:/Program Files/Git/usr/bin/openssl.exe' req -new -newkey rsa:2048 -nodes -keyout distribution.key -out distribution.csr
+# CSR로 Apple 인증서를 발급받은 후:
+& 'C:/Program Files/Git/usr/bin/openssl.exe' x509 -inform DER -in distribution.cer -out distribution.pem
+& 'C:/Program Files/Git/usr/bin/openssl.exe' pkcs12 -export -inkey distribution.key -in distribution.pem -out distribution.p12
+```
+
+5. `upload_testflight=true`로 워크플로를 실행합니다. 테스트 통과 후 인증서·프로파일을 임시 키체인에 적용해 Archive/Export/Upload합니다. 키체인과 임시 키는 종료 시 정리합니다.
+6. 업로드 접수 뒤 App Store Connect의 처리 결과·암호화 분류·내부 테스트 그룹을 확인합니다. 본인을 내부 테스터로 추가하고 두 기기의 TestFlight에서 같은 빌드를 설치합니다. 업로드 접수와 설치 가능 상태는 별도 확인입니다.
+
+## macOS에서 수동 실행할 경우
+
+Windows에서는 실행하지 않습니다. Actions와 같은 macOS/Xcode 환경용입니다.
+
+```bash
+export DEVELOPER_DIR=/Applications/Xcode_26.2.app/Contents/Developer
+python3 ios/scripts/prepare.py
+python3 ios/scripts/dependencies.py
+bash ios/scripts/build-flac.sh
+ios/build/deps/xcodegen generate --spec ios/project.yml
+cd ios
+bundle install
+bundle exec pod install
+cd ..
+bash ios/scripts/test-simulators.sh
+```
+
+버전·리비전 및 다운로드 해시는 `dependencies.json`, `Podfile`, `Gemfile`, `project.yml`에 있습니다. 생성 프로젝트·Pods·산출물은 무시된 생성 폴더에 둡니다. 첫 성공 빌드의 잠금 파일은 artifact에서 회수해 검토할 수 있습니다.
+
+## 두 기기의 수동 검사
+
+- TestFlight 설치·실행·업데이트 후 기존 iOS 라이브러리 보존.
+- 파일과 일반/단축/Shorts URL로 다운로드 → 분리 → 네 파트 FLAC 저장 → 실제 청취.
+- 짧은 파일 → 1분 → 일반 곡 순서로 `performance.json`의 단계별 시간, 메모리·발열·응답성 확인.
+- 볼륨·뮤트·배속·탐색·전체 반복·A/B 반복, 전화·이어폰 해제, 잠금 후 음악 재생.
+- XS: 분리 중 홈 이동·잠금 시 미완료 곡을 등록하지 않고 중단하며 재시도 가능.
+- Air 3: 분리 중 홈 이동·다른 앱 사용·잠금 상태에서 진행·완료 확인. 시스템 UI 취소와 앱 복귀 시 중복 작업이 없는지 확인.
+- 강제 종료 후 다시 실행해 이전 완료 곡이 보존되고 미완료 작업 정리·재시도 안내가 나타나는지 확인.
+
+공식 근거: [Apple 백그라운드 처리](https://developer.apple.com/documentation/backgroundtasks/performing-long-running-tasks-on-ios-and-ipados), [GitHub 서명](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications), [ONNX iOS](https://onnxruntime.ai/docs/build/ios.html), [YouTubeKit](https://github.com/alexeichhorn/YouTubeKit), [libFLAC 라이선스](https://www.xiph.org/flac/license.html).

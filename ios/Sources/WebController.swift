@@ -1,0 +1,97 @@
+import UIKit
+import UniformTypeIdentifiers
+import WebKit
+
+@MainActor
+private final class WeakWebBridge: NSObject, WKScriptMessageHandler {
+    weak var owner: WebController?
+    init(_ owner: WebController) { self.owner = owner }
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) { owner?.receive(message) }
+}
+
+private final class LocalAssets: NSObject, WKURLSchemeHandler {
+    let library: URL
+    init(library: URL) { self.library = library }
+    func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
+        do {
+            guard let url = urlSchemeTask.request.url, url.host == "app" else { throw AppFailure("잘못된 앱 주소입니다.") }
+            let base: URL
+            let relative: String
+            if url.path.hasPrefix("/web/") {
+                guard let web = Bundle.main.resourceURL?.appendingPathComponent("web", isDirectory: true) else { throw AppFailure("앱 화면이 없습니다.") }
+                base = web; relative = String(url.path.dropFirst(5))
+            } else if url.path.hasPrefix("/library/") {
+                base = library; relative = String(url.path.dropFirst(9))
+                guard ["jpg", "jpeg", "png", "webp"].contains(URL(fileURLWithPath: relative).pathExtension.lowercased()) else { throw AppFailure("지원하지 않는 이미지입니다.") }
+            } else { throw AppFailure("지원하지 않는 앱 주소입니다.") }
+            let resolvedBase = base.resolvingSymlinksInPath().standardizedFileURL
+            let file = base.appendingPathComponent(relative).resolvingSymlinksInPath().standardizedFileURL
+            guard file.path.hasPrefix(resolvedBase.path + "/") else { throw AppFailure("허용되지 않는 앱 경로입니다.") }
+            let data = try Data(contentsOf: file)
+            let types = ["html":"text/html", "js":"application/javascript", "css":"text/css", "svg":"image/svg+xml", "png":"image/png", "jpg":"image/jpeg", "jpeg":"image/jpeg", "webp":"image/webp"]
+            urlSchemeTask.didReceive(URLResponse(url: url, mimeType: types[file.pathExtension] ?? "application/octet-stream", expectedContentLength: data.count, textEncodingName: "utf-8"))
+            urlSchemeTask.didReceive(data); urlSchemeTask.didFinish()
+        } catch { urlSchemeTask.didFailWithError(error) }
+    }
+    func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {}
+}
+
+@MainActor
+final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate, UIDocumentPickerDelegate {
+    let model: AppModel
+    private var web: WKWebView!
+    private var picking = false
+    init(model: AppModel) { self.model = model; super.init(nibName: nil, bundle: nil) }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        do {
+            let config = WKWebViewConfiguration()
+            config.setURLSchemeHandler(LocalAssets(library: model.library.root), forURLScheme: "bandmixer")
+            let bridge = try String(contentsOf: Bundle.main.url(forResource: "Bridge", withExtension: "js")!, encoding: .utf8)
+            config.userContentController.addUserScript(WKUserScript(source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            config.userContentController.add(WeakWebBridge(self), name: "bandMixer")
+            web = WKWebView(frame: .zero, configuration: config)
+            web.navigationDelegate = self; web.uiDelegate = self; web.translatesAutoresizingMaskIntoConstraints = false
+            view.backgroundColor = .systemBackground; view.addSubview(web)
+            NSLayoutConstraint.activate([
+                web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor), web.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+                web.leadingAnchor.constraint(equalTo: view.leadingAnchor), web.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+            ])
+            model.emit = { [weak self] callback, payload in
+                guard let name = try? JSONEncoder().encode(callback), let key = String(data: name, encoding: .utf8), let value = String(data: payload, encoding: .utf8) else { return }
+                self?.web.evaluateJavaScript("window.__bandmixerReceive(\(key),\(value));", completionHandler: nil)
+            }
+            web.load(URLRequest(url: URL(string: "bandmixer://app/web/index.html")!))
+        } catch { let label = UILabel(); label.text = error.localizedDescription; label.numberOfLines = 0; view = label }
+    }
+    func receive(_ message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.protocol == "bandmixer", message.frameInfo.securityOrigin.host == "app",
+              let body = message.body as? [String: Any], let command = body["command"] as? String, let args = body["args"] as? [Any] else { return }
+        model.command(command, args: args) { [weak self] in self?.pick() }
+    }
+    private func pick() {
+        guard !picking, presentedViewController == nil else { return }
+        picking = true
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.audio], asCopy: false)
+        picker.delegate = self; picker.allowsMultipleSelection = false; present(picker, animated: true)
+    }
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { picking = false }
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        picking = false; if let url = urls.first { model.start(.file(url)) }
+    }
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        let url = navigationAction.request.url
+        decisionHandler(url?.scheme == "bandmixer" && url?.host == "app" ? .allow : .cancel)
+    }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let alert = UIAlertController(title: "BandMixer", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "확인", style: .default) { _ in completionHandler() }); present(alert, animated: true)
+    }
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let alert = UIAlertController(title: "BandMixer", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "취소", style: .cancel) { _ in completionHandler(false) })
+        alert.addAction(UIAlertAction(title: "확인", style: .default) { _ in completionHandler(true) }); present(alert, animated: true)
+    }
+}

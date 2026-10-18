@@ -1,0 +1,111 @@
+name: BandMixer
+options:
+  bundleIdPrefix: app.bandmixer
+  deploymentTarget:
+    iOS: '18.0'
+  createIntermediateGroups: true
+packages:
+  YouTubeKit:
+    url: https://github.com/alexeichhorn/YouTubeKit
+    revision: e5b7d0396ce12bf3444f0d209e8436c83373b7af
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    SWIFT_STRICT_CONCURRENCY: targeted
+    CLANG_CXX_LANGUAGE_STANDARD: c++17
+    OTHER_CPLUSPLUSFLAGS: $(inherited) -ffp-contract=off
+    IPHONEOS_DEPLOYMENT_TARGET: '18.0'
+    TARGETED_DEVICE_FAMILY: '1,2'
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    HEADER_SEARCH_PATHS:
+      - $(inherited)
+      - $(SRCROOT)/Native
+      - $(SRCROOT)/Pods/onnxruntime-c/Headers
+      - $(SRCROOT)/build/deps/flac/include
+targets:
+  BandMixer:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+      - Native
+      - path: Resources/Bridge.js
+        buildPhase: resources
+      - path: Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
+      - path: build/resources/web
+        type: folder
+      - path: build/resources/models
+        type: folder
+      - path: build/resources/licenses
+        type: folder
+      - path: build/resources/Assets.xcassets
+      - path: build/deps/flac/COPYING.Xiph
+        buildPhase: resources
+      - path: build/deps/ONNX-LICENSE.txt
+        buildPhase: resources
+      - path: build/deps/YouTubeKit-LICENSE.txt
+        buildPhase: resources
+    dependencies:
+      - package: YouTubeKit
+      - framework: build/deps/FLAC.xcframework
+        embed: false
+      - sdk: AVFoundation.framework
+      - sdk: BackgroundTasks.framework
+      - sdk: WebKit.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.bandmixer.mk2
+        SWIFT_OBJC_BRIDGING_HEADER: Native/BandMixer-Bridging-Header.h
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+        CODE_SIGN_STYLE: Manual
+    info:
+      path: build/Info.plist
+      properties:
+        CFBundleDisplayName: BandMixer Mk2
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        ITSAppUsesNonExemptEncryption: false
+        UIBackgroundModes: [audio, processing]
+        BGTaskSchedulerPermittedIdentifiers:
+          - $(PRODUCT_BUNDLE_IDENTIFIER).separation
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: BandMixer
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+  BandMixerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests/AppTests.swift
+      - path: build/fixtures
+        type: folder
+    dependencies:
+      - target: BandMixer
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_OBJC_BRIDGING_HEADER: Native/BandMixer-Bridging-Header.h
+schemes:
+  BandMixer:
+    build:
+      targets:
+        BandMixer: all
+        BandMixerTests: [test]
+    test:
+      targets: [BandMixerTests]
+      gatherCoverageData: false

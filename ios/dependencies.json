@@ -1,0 +1,14 @@
+{
+  "onnxruntime": "1.17.1",
+  "youtubeKitRevision": "e5b7d0396ce12bf3444f0d209e8436c83373b7af",
+  "flac": {
+    "revision": "1507800de4b70e21be71f38caa0d9079d0bc6e45",
+    "url": "https://github.com/xiph/flac/archive/1507800de4b70e21be71f38caa0d9079d0bc6e45.tar.gz",
+    "sha256": "d80ef5facdb21972efe91774da03d6b9abf216aa17093d740fcc411cd8afbb41"
+  },
+  "xcodegen": {
+    "version": "2.44.1",
+    "url": "https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip",
+    "sha256": "a2e905fb68446e9bb4008cdfe2e13e3f176d0cbcca828b71770f8e53fca91b73"
+  }
+}

@@ -51,6 +51,9 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 .DS_Store
+/ios/.bundle/
+/ios/BandMixer.xcodeproj/
+/ios/BandMixer.xcworkspace/
 
 # Signing assets and local credentials.
 *.jks

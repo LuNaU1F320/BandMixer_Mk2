@@ -6,7 +6,7 @@
 |---|---|---|
 | [pc/](pc/README.md) | Windows: Tauri·TypeScript·Rust·C++·Python | 기존 구현 |
 | [android/](android/README.md) | Android: Kotlin·WebView·SCNet ONNX | 기존 구현 |
-| [ios/](ios/README.md) | iPhone·iPad 공용 앱의 예정 범위 | 구현 전 |
+| [ios/](ios/README.md) | iPhone·iPad 공용 Swift·WebView·SCNet 앱 | 소스·Actions 구성 추가, iOS 빌드·실기기 검증 대기 |
 
 `.tools/`와 `.venv/`는 이 PC에서 공유하는 SDK·Rust·Python 개발 환경입니다. 경로가 고정된 가상환경을 보존하기 위해 루트에 유지하며 GitHub에 올리지 않습니다.
 
@@ -14,7 +14,7 @@
 
 - PC 개발·빌드는 `pc/`에서 실행합니다. 루트의 `실행_BandMixer.bat`와 `launch.ps1`은 `pc/launch.ps1`로 연결됩니다. 설치 파일은 로컬 `pc/Build/`에 보존합니다.
 - Android 개발·빌드는 기존 `android/`에서 실행합니다. 기존 APK와 Android SDK 설정은 로컬에 보존합니다.
-- iOS 앱과 GitHub Actions 워크플로는 아직 구현하지 않았습니다.
+- iOS 빌드와 테스트는 `.github/workflows/ios.yml`을 수동 실행합니다. 서명 없는 빌드부터 확인한 뒤 Apple 서명 설정을 추가해 TestFlight 업로드를 실행합니다. 준비 절차와 미검증 항목은 `ios/README.md`에 있습니다.
 
 ## GitHub 저장소
 

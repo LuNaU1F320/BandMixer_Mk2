@@ -1,0 +1,90 @@
+import XCTest
+@testable import BandMixer
+
+@MainActor
+final class AppTests: XCTestCase {
+    func testYouTubeURLVariantsAndHostBoundary() throws {
+        for url in ["https://www.youtube.com/watch?v=jNQXAC9IVRw", "https://youtu.be/jNQXAC9IVRw", "https://youtube.com/shorts/jNQXAC9IVRw"] {
+            XCTAssertEqual(try YouTubeDownload.videoID(url), "jNQXAC9IVRw")
+        }
+        for url in ["https://youtube.com.attacker.test/watch?v=jNQXAC9IVRw", "file:///etc/passwd", "https://youtu.be/no"] {
+            XCTAssertThrowsError(try YouTubeDownload.videoID(url))
+        }
+    }
+    func testLibraryCommitRecoveryAndPathBoundary() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try LibraryStore(root: root)
+        XCTAssertThrowsError(try store.resolve("../outside"))
+        XCTAssertThrowsError(try store.master(.nan))
+        try store.master(0.4)
+        XCTAssertEqual(try LibraryStore(root: root).snapshot.masterVolume, 0.4)
+        let interrupted = store.pending.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: interrupted, withIntermediateDirectories: true)
+        let recovered = try LibraryStore(root: root)
+        XCTAssertTrue(recovered.recoveredInterruptedJob)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: interrupted.path))
+        let badID = UUID().uuidString
+        XCTAssertThrowsError(try recovered.register(id: badID, title: "미완료", duration: 1, staging: recovered.pending))
+        XCTAssertTrue(recovered.snapshot.tracks.isEmpty)
+        // A failed atomic write must not publish its new in-memory snapshot.
+        try FileManager.default.removeItem(at: root.appendingPathComponent("library.json"))
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("library.json"), withIntermediateDirectories: false)
+        XCTAssertThrowsError(try recovered.master(0.8))
+        XCTAssertEqual(recovered.snapshot.masterVolume, 0.4)
+    }
+    func testRealModelFlacAndAndroidReference() async throws {
+        let fixtures = Bundle(for: Self.self).resourceURL!.appendingPathComponent("fixtures")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let token = try JobCancellation()
+        let model = try AudioFiles.verifyModel()
+        try await Task.detached {
+            let input = root.appendingPathComponent("source.pcm")
+            let frames = try AudioFiles.decode(fixtures.appendingPathComponent("input.wav"), to: input, token: token)
+            try AudioFiles.native { BandMixerSeparate(model.path, input.path, root.path, token.handle, nil, nil, $0, $1) }
+            var prior: Data?
+            for name in ["vocals", "drums", "bass", "other"] {
+                let flac = root.appendingPathComponent("\(name).flac")
+                try AudioFiles.validateFlac(flac, frames: frames)
+                let decoded = root.appendingPathComponent("\(name).decoded.pcm")
+                _ = try AudioFiles.decode(flac, to: decoded, token: token)
+                let actual = try Data(contentsOf: decoded)
+                XCTAssertEqual(actual, try Data(contentsOf: root.appendingPathComponent("\(name).pcm")))
+                let reference = try Data(contentsOf: fixtures.appendingPathComponent("\(name).pcm"))
+                XCTAssertEqual(actual.count, reference.count)
+                var maximum = 0
+                for i in stride(from: 0, to: min(actual.count, reference.count), by: 2) {
+                    let a = actual.withUnsafeBytes { Int16(littleEndian: $0.loadUnaligned(fromByteOffset: i, as: Int16.self)) }
+                    let b = reference.withUnsafeBytes { Int16(littleEndian: $0.loadUnaligned(fromByteOffset: i, as: Int16.self)) }
+                    maximum = max(maximum, abs(Int(a) - Int(b)))
+                }
+                XCTAssertLessThanOrEqual(maximum, 3, "\(name) Android reference delta")
+                if let prior { XCTAssertNotEqual(actual, prior, "parts must differ") }; prior = actual
+            }
+            token.cancel()
+            XCTAssertThrowsError(try token.check())
+        }.value
+    }
+    func testSettingsValidation() throws {
+        var settings = TrackSettings(); settings.gains = [2, -1, 0.5, 1]; settings.speed = 9
+        let clamped = try settings.validated()
+        XCTAssertEqual(clamped.gains, [1, 0, 0.5, 1]); XCTAssertEqual(clamped.speed, 1.5)
+        settings.gains = [1]; XCTAssertThrowsError(try settings.validated())
+    }
+    func testYouTubeNetworkSmokeWhenRequested() async throws {
+        let fixture = Bundle(for: Self.self).resourceURL!.appendingPathComponent("fixtures/smoke.json")
+        let options = try JSONSerialization.jsonObject(with: Data(contentsOf: fixture)) as? [String: Bool]
+        try XCTSkipUnless(options?["enabled"] == true, "Live network test requires workflow youtube_smoke=true")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let token = try JobCancellation()
+        let result = try await YouTubeDownload.download("https://www.youtube.com/watch?v=jNQXAC9IVRw", directory: directory, token: token) { _, _, _ in }
+        XCTAssertFalse(result.1.isEmpty)
+        let pcm = directory.appendingPathComponent("decoded.pcm")
+        let frames = try await Task.detached { try AudioFiles.decode(result.0, to: pcm, token: token) }.value
+        XCTAssertGreaterThan(frames, 0)
+    }
+}
