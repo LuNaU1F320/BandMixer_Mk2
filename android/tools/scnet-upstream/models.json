@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "model": "scnet",
+  "version": "v0.1.2",
+  "sample_rate": 44100,
+  "segment_samples": 343980,
+  "input_shape": [
+    1,
+    4,
+    2049,
+    338
+  ],
+  "output_shape": [
+    1,
+    4,
+    4,
+    2049,
+    338
+  ],
+  "stems": [
+    "drums",
+    "bass",
+    "other",
+    "vocals"
+  ],
+  "artifacts": {
+    "coreml": {
+      "filename": "scnet_coreml.mlpackage.zip",
+      "platforms": [
+        "macos",
+        "ios"
+      ],
+      "url": "https://github.com/demixr/scnet-executorch/releases/download/v0.1.2/scnet_coreml.mlpackage.zip",
+      "bytes": 34543230,
+      "sha256": "d15357c0abc901defb76282178966b0c41cc3e7b9ad34a8a0fd4598b11043c2f"
+    },
+    "vulkan": {
+      "filename": "scnet_vulkan.pte",
+      "platforms": [
+        "android"
+      ],
+      "url": "https://github.com/demixr/scnet-executorch/releases/download/v0.1.2/scnet_vulkan.pte",
+      "bytes": 52247616,
+      "sha256": "de2d8d298987a7c35ad9caf1d151a70695b229af73eb39e1551c7d71a14298d7"
+    },
+    "onnx": {
+      "filename": "scnet_cpu.onnx",
+      "platforms": [
+        "macos",
+        "ios",
+        "android",
+        "windows",
+        "linux"
+      ],
+      "url": "https://github.com/demixr/scnet-executorch/releases/download/v0.1.2/scnet_cpu.onnx",
+      "bytes": 52271228,
+      "sha256": "f2c050b7264d2b2401497beb712c26a50e6162dfb951041060f23f84929d600e"
+    }
+  }
+}

@@ -1,0 +1,64 @@
+# Local development environments.
+.tools/
+.venv/
+node_modules/
+__pycache__/
+*.pyc
+
+# Build output, installers and local test artifacts.
+dist/
+artifacts/
+build/
+Build/
+target/
+.gradle/
+*.log
+*.apk
+*.aab
+*.apks
+*.ipa
+*.exe
+*.exe.sha256
+*.zip
+*.zip.sha256
+*.tar.gz
+*.tar.xz
+
+# PC resources reconstructed by the preparation scripts.
+/pc/native/vendor/
+/pc/src-tauri/resources/runtime/
+/pc/src-tauri/resources/models/
+/pc/src-tauri/resources/native/
+/pc/src-tauri/resources/SoundTouch.dll
+/pc/src-tauri/gen/
+/pc/src-tauri/installer/runtime.sha256
+/pc/src-tauri/installer/runtime-size.nsh
+
+# Android host-only dependencies, comparison model and generated reports.
+/android/tools/ort117/
+/android/tools/model-archive/
+/android/tools/scnet-upstream/*.onnx
+/android/repair-baseline/
+/android/*.json
+/android/*.xml
+/android/*.diff
+local.properties
+
+# iOS dependencies and per-user Xcode state.
+Pods/
+DerivedData/
+*.xcarchive/
+xcuserdata/
+*.xcuserstate
+.DS_Store
+
+# Signing assets and local credentials.
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision
+*.key
+.env
+.env.*
+!.env.example

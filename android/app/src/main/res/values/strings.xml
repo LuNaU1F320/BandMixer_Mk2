@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">BandMixer Mk2</string>
+    <string name="channel_name">음원 분리 작업</string>
+    <string name="channel_description">온디바이스 음원 분리 진행 상태를 표시합니다.</string>
+</resources>

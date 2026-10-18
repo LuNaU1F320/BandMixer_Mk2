@@ -1,0 +1,15 @@
+FLAC runtime libraries
+
+java-flac-encoder 0.3.7
+Copyright (C) 2010 Preston Lacey
+License: GNU LGPL 2.1 or later. The full text is in java-flac-encoder-LICENSE.txt.
+Project: https://github.com/amplexus/java-flac-encoder
+Unmodified source archive: https://repo.maven.apache.org/maven2/net/sourceforge/javaflacencoder/java-flac-encoder/0.3.7/java-flac-encoder-0.3.7-sources.jar
+
+jFLAC Codec 1.5.2
+Authors: David R Robison, Bruce A. MacNaughton, Florian Bomers, Alan Raison, Nicolas Guillaumin and contributors.
+License: GNU LGPL 2.1 (as declared by jflac-parent 1.5.2); full text: java-flac-encoder-LICENSE.txt.
+Project: https://github.com/nguillaumin/jflac
+Unmodified source archive: https://repo.maven.apache.org/maven2/org/jflac/jflac-codec/1.5.2/jflac-codec-1.5.2-sources.jar
+
+Both libraries are used without source modifications. Platform Java Sound APIs are not used.

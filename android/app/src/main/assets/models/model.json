@@ -1,0 +1,51 @@
+{
+  "family": "scnet",
+  "repository": "starrytong/SCNet",
+  "revision": "5d95bf96b19c3eede63248d171efeca8e3abb948",
+  "deploymentRepository": "demixr/scnet-executorch",
+  "deploymentRelease": "v0.1.2",
+  "deploymentRevision": "fae523107add29547b68be1730951524bdad6a2b",
+  "sourceArtifact": "https://github.com/demixr/scnet-executorch/releases/download/v0.1.2/scnet_cpu.onnx",
+  "sourceSha256": "f2c050b7264d2b2401497beb712c26a50e6162dfb951041060f23f84929d600e",
+  "file": "scnet_cpu.onnx",
+  "sha256": "a95d3f72d4744ec09144372ac916171adb27120665e0228ef3f3b85daf87e706",
+  "bytes": 52271228,
+  "license": "MIT",
+  "conversion": "IR metadata 10 to 9 only; graph and tensor weights unchanged. Validated with ONNX Runtime 1.17.1 CPU.",
+  "sampleRate": 44100,
+  "segmentFrames": 343980,
+  "overlap": 0.1,
+  "inputName": "mix_spec",
+  "inputShape": [
+    1,
+    4,
+    2049,
+    338
+  ],
+  "outputName": "stems_spec",
+  "outputShape": [
+    1,
+    4,
+    4,
+    2049,
+    338
+  ],
+  "sources": [
+    "drums",
+    "bass",
+    "other",
+    "vocals"
+  ],
+  "stft": {
+    "fft": 4096,
+    "hop": 1024,
+    "window": "rectangular",
+    "normalized": true,
+    "center": true,
+    "padMode": "reflect",
+    "waveformRightPadding": 1108,
+    "stdCorrection": 1,
+    "epsilon": 1e-05
+  },
+  "weightsRedistributionPermission": "https://github.com/starrytong/SCNet/issues/35"
+}

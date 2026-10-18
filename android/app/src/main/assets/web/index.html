@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ko" data-theme="mygo">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>BandMixer Mk2</title>
+    <link rel="stylesheet" href="./app.css" />
+  </head>
+  <body>
+    <div id="app">
+      <main id="layout" class="sidebar-collapsed">
+        <button id="sidebar-toggle" class="sidebar-toggle-btn" aria-label="라이브러리 접기/펼치기" title="라이브러리" aria-controls="library" aria-expanded="false"><svg class="control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+        <button id="theme-toggle" class="theme-toggle-btn" aria-label="테마 변경" title="테마 변경">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/>
+            <circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/>
+            <circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/>
+            <circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/>
+            <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.563-2.512 5.563-5.563C22 6.5 17.5 2 12 2z"/>
+          </svg>
+        </button>
+
+        <!-- 사이드바 (내 라이브러리) -->
+        <aside id="library" class="library">
+          <div class="sidebar-header">
+            <div class="section-heading"><h2>내 라이브러리</h2><span id="track-count">0</span></div>
+            <button id="sidebar-close" class="sidebar-close-btn" aria-label="라이브러리 닫기" title="라이브러리 닫기"><svg class="control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+          </div>
+          <div class="sidebar-actions">
+            <button id="add-source" class="button primary"><svg class="control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg> 원곡 분리하기</button>
+            <button id="add-youtube" class="button secondary">유튜브 링크로 분리하기</button>
+          </div>
+          <section id="job-panel" class="job-panel" aria-live="polite" hidden>
+            <div class="job-info">
+              <span class="eyebrow">음원 분리</span>
+              <h3 id="job-title">분리 대기</h3>
+              <p id="job-detail">보컬 · 드럼 · 베이스 · 나머지 악기</p>
+            </div>
+            <button id="cancel" class="button secondary small" hidden>취소</button>
+            <progress id="progress" max="1" value="0" hidden></progress>
+          </section>
+          <div id="tracks" class="track-list"></div>
+        </aside>
+        <div id="sidebar-backdrop" class="drawer-backdrop" style="display: none;"></div>
+
+        <!-- 워크스페이스 -->
+        <section class="workspace">
+          <section class="player">
+            <!-- Now Playing 카드 -->
+            <div class="now-playing">
+              <button id="cover" title="커버 이미지 선택" aria-label="커버 이미지 선택"><span><svg class="control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 18V5l12-2v13M9 9l12-2"/><ellipse cx="6" cy="18" rx="3" ry="3"/><ellipse cx="18" cy="16" rx="3" ry="3"/></svg></span></button>
+              <div class="now-playing-info">
+                <div class="title-row">
+                  <h1 id="title">곡을 선택하세요</h1>
+                  <button id="edit-title" class="icon-button small title-edit-btn" title="곡명 수정" aria-label="곡명 수정" disabled><svg class="control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m16 3 5 5-12 12H4v-5Zm-2 2 5 5"/></svg></button>
+                </div>
+                <div id="rename-box" class="rename-box" hidden>
+                  <input id="rename-input" type="text" maxlength="120" placeholder="곡명 입력" aria-label="곡명 입력">
+                  <button id="rename-confirm" class="button primary small">저장</button>
+                  <button id="rename-cancel" class="button secondary small">취소</button>
+                </div>
+                <button id="convert-flac" type="button" class="button secondary small" hidden>FLAC으로 변환</button>
+                <p id="subtitle">원곡을 분리하거나 유튜브 링크를 입력하세요.</p>
+              </div>
+            </div>
+
+            <!-- 4-파트 믹서 -->
+            <div id="mixer" class="mixer"></div>
+
+            <!-- 하단 플레이어 덱 -->
+            <div class="player-deck">
+              <div class="timeline-section">
+                <div class="timeline-header">
+                  <div class="ab-control-group">
+                    <span class="ab-label">구간 반복</span>
+                    <button id="ab-set-a" class="ab-btn" type="button" title="현재 재생 위치를 시작점(A)으로 설정" disabled>A 설정</button>
+                    <button id="ab-set-b" class="ab-btn" type="button" title="현재 재생 위치를 끝점(B)으로 설정" disabled>B 설정</button>
+                    <button id="ab-clear" class="ab-btn ab-clear" type="button" title="구간 반복 초기화" aria-label="구간 반복 초기화" hidden><svg class="control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+                    <span id="ab-status" class="ab-status-text"></span>
+                  </div>
+                  <label class="ab-switch-wrapper" title="구간 반복 루프 켜기/끄기">
+                    <span class="ab-switch-label">반복 재생</span>
+                    <input id="ab-toggle" type="checkbox" class="ab-switch-input" disabled>
+                    <span class="ab-switch-slider"></span>
+                  </label>
+                </div>
+                <div class="timeline-row">
+                  <span id="elapsed" class="time-label">0:00</span>
+                  <div id="seek-track-wrapper" class="seek-track-wrapper">
+                    <div id="ab-range" class="ab-range-visual" hidden></div>
+                    <input id="seek" class="seek-slider" aria-label="재생 위치" type="range" min="0" max="1" step="0.001" value="0" disabled>
+                    <button id="ab-marker-a" class="ab-marker marker-a" type="button" title="시작점 이동" aria-label="구간 시작점 A" hidden>A</button>
+                    <button id="ab-marker-b" class="ab-marker marker-b" type="button" title="끝점 이동" aria-label="구간 끝점 B" hidden>B</button>
+                  </div>
+                  <span id="duration" class="time-label">0:00</span>
+                </div>
+              </div>
+
+              <!-- 트랜스포트 독 -->
+              <div class="transport-dock">
+                <!-- 속도 조절 -->
+                <div class="speed-control-group">
+                  <div class="speed-header">
+                    <span class="dock-label">속도</span>
+                    <strong id="speed-label" class="speed-badge">1.00×</strong>
+                  </div>
+                  <div class="speed-segmented-blocks" id="speed-blocks" title="클릭하여 속도 조절 (0.5x ~ 1.5x)">
+                    <button type="button" class="speed-block" data-val="0.5" title="0.5배속"></button>
+                    <button type="button" class="speed-block" data-val="0.6" title="0.6배속"></button>
+                    <button type="button" class="speed-block" data-val="0.7" title="0.7배속"></button>
+                    <button type="button" class="speed-block" data-val="0.8" title="0.8배속"></button>
+                    <button type="button" class="speed-block" data-val="0.9" title="0.9배속"></button>
+                    <button type="button" class="speed-block active" data-val="1.0" title="1.0배속"></button>
+                    <button type="button" class="speed-block" data-val="1.1" title="1.1배속"></button>
+                    <button type="button" class="speed-block" data-val="1.2" title="1.2배속"></button>
+                    <button type="button" class="speed-block" data-val="1.3" title="1.3배속"></button>
+                    <button type="button" class="speed-block" data-val="1.4" title="1.4배속"></button>
+                    <button type="button" class="speed-block" data-val="1.5" title="1.5배속"></button>
+                  </div>
+                  <div class="speed-footer">
+                    <span class="speed-mark mark-05" data-speed="0.5">0.5×</span>
+                    <span class="speed-mark mark-10" data-speed="1.0">1.0×</span>
+                    <span class="speed-mark mark-15" data-speed="1.5">1.5×</span>
+                  </div>
+                  <input id="speed" type="hidden" value="1">
+                </div>
+
+                <!-- 중앙 컨트롤 버튼 -->
+                <div class="transport-center-group">
+                  <button id="restart" class="circle-btn" aria-label="처음으로" title="처음으로" disabled><svg class="control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 5v14m14-14L8 12l11 7Z"/></svg></button>
+                  <button id="play" class="play-btn" data-icon="play" aria-label="재생" title="재생" disabled><svg class="control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 5 11 7-11 7Z" fill="currentColor" stroke="none"/></svg></button>
+                  <button id="repeat" class="circle-btn" aria-label="전체 반복" title="전체 반복" aria-pressed="false" disabled><svg class="control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m17 2 4 4-4 4M3 11V8a2 2 0 0 1 2-2h16M7 22l-4-4 4-4m14-1v3a2 2 0 0 1-2 2H3"/></svg></button>
+                </div>
+
+                <!-- 계단식 마스터 볼륨 바 -->
+                <div class="master-volume-group">
+                  <div class="master-header">
+                    <span class="dock-label">마스터 볼륨</span>
+                    <output id="master-label" class="master-badge" for="master-volume">100%</output>
+                  </div>
+                  <div id="master-bars" class="master-staircase-bars" role="slider" aria-label="마스터 볼륨" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" tabindex="0" title="마스터 볼륨 조절">
+                    <span class="m-bar" data-val="0.10" style="--bar-h: 18%;"></span>
+                    <span class="m-bar" data-val="0.20" style="--bar-h: 27%;"></span>
+                    <span class="m-bar" data-val="0.30" style="--bar-h: 36%;"></span>
+                    <span class="m-bar" data-val="0.40" style="--bar-h: 45%;"></span>
+                    <span class="m-bar" data-val="0.50" style="--bar-h: 54%;"></span>
+                    <span class="m-bar" data-val="0.60" style="--bar-h: 63%;"></span>
+                    <span class="m-bar" data-val="0.70" style="--bar-h: 72%;"></span>
+                    <span class="m-bar" data-val="0.80" style="--bar-h: 81%;"></span>
+                    <span class="m-bar" data-val="0.90" style="--bar-h: 90%;"></span>
+                    <span class="m-bar" data-val="1.00" style="--bar-h: 100%;"></span>
+                  </div>
+                  <input id="master-volume" type="hidden" value="1">
+                </div>
+              </div>
+            </div>
+          </section>
+        </section>
+      </main>
+
+      <!-- 유튜브 링크 입력 다이얼로그 (HTML dialog: 닫힌 상태가 기본) -->
+      <dialog id="youtube-dialog">
+        <h2>유튜브 링크로 분리하기</h2>
+        <p>유튜브 영상 링크를 입력하면 음원을 다운로드하여 4파트로 분리합니다.</p>
+        <input id="youtube-url" type="url" placeholder="https://www.youtube.com/watch?v=..." aria-label="유튜브 링크 입력" class="url-input" autocomplete="off" spellcheck="false">
+        <small>인터넷 연결이 필요합니다. 보컬 · 드럼 · 베이스 · 나머지 악기로 자동 분리됩니다.</small>
+        <div class="dialog-actions">
+          <button id="youtube-close" class="button secondary">취소</button>
+          <button id="youtube-confirm" class="button primary">다운로드 및 분리 시작</button>
+        </div>
+      </dialog>
+    </div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
