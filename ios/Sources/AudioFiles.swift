@@ -29,9 +29,13 @@ enum AudioFiles {
         guard let metadata = bundle.url(forResource: "model", withExtension: "json", subdirectory: "models") else { throw AppFailure("모델 정보가 없습니다.") }
         let contract = try JSONDecoder().decode(Contract.self, from: Data(contentsOf: metadata))
         let model = metadata.deletingLastPathComponent().appendingPathComponent(contract.file)
+        guard try model.resourceValues(forKeys: [.fileSizeKey]).fileSize == contract.bytes else { throw AppFailure("모델 크기가 다릅니다.") }
         let file = try FileHandle(forReadingFrom: model); defer { try? file.close() }
         var hash = SHA256(); var bytes = 0
-        while let data = try file.read(upToCount: 65536), !data.isEmpty { bytes += data.count; hash.update(data: data) }
+        while bytes < contract.bytes {
+            guard let data = try file.read(upToCount: min(65536, contract.bytes - bytes)), !data.isEmpty else { break }
+            bytes += data.count; hash.update(data: data)
+        }
         guard bytes == contract.bytes, hash.finalize().map({ String(format: "%02x", $0) }).joined() == contract.sha256 else {
             throw AppFailure("모델 크기 또는 해시가 다릅니다.")
         }

@@ -12,10 +12,10 @@ final class AppTests: XCTestCase {
         let web = try XCTUnwrap(root.view.subviews.compactMap { $0 as? WKWebView }.first)
         var ready = false
         for _ in 0..<100 {
-            if (try? await web.evaluateJavaScript("document.readyState")) as? String == "complete" { ready = true; break }
+            if (try? await web.evaluateJavaScript("location.href === 'bandmixer://app/web/index.html' && document.readyState === 'complete' && typeof window.AndroidBridge?.getLibraryView === 'function'")) as? Bool == true { ready = true; break }
             try await Task.sleep(for: .milliseconds(100))
         }
-        XCTAssertTrue(ready, "Bundled web screen must finish loading")
+        guard ready else { XCTFail("Bundled web screen and injected bridge must finish loading"); return }
         let bridgeType = try await web.evaluateJavaScript("typeof window.AndroidBridge.getLibraryView") as? String
         XCTAssertEqual(bridgeType, "function")
         _ = try await web.evaluateJavaScript("window.AndroidBridge.startYoutubeSeparation('invalid');")
@@ -73,13 +73,19 @@ final class AppTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let token = try JobCancellation()
-        let model = try AudioFiles.verifyModel()
+        let model: URL
+        do { model = try AudioFiles.verifyModel() }
+        catch { throw AppFailure("Model verification: \(String(reflecting: error))") }
         try await Task.detached {
+            var stage = "Input WAV decoding"
+            do {
             let input = root.appendingPathComponent("source.pcm")
             let frames = try AudioFiles.decode(fixtures.appendingPathComponent("input.wav"), to: input, token: token)
+            stage = "SCNet inference and FLAC encoding"
             try AudioFiles.native { BandMixerSeparate(model.path, input.path, root.path, token.handle, nil, nil, $0, $1) }
             var prior: Data?
             for name in ["vocals", "drums", "bass", "other"] {
+                stage = "\(name) FLAC validation and Android reference comparison"
                 let flac = root.appendingPathComponent("\(name).flac")
                 try AudioFiles.validateFlac(flac, frames: frames)
                 let decoded = root.appendingPathComponent("\(name).decoded.pcm")
@@ -99,6 +105,7 @@ final class AppTests: XCTestCase {
             }
             token.cancel()
             XCTAssertThrowsError(try token.check())
+            } catch { throw AppFailure("\(stage): \(String(reflecting: error))") }
         }.value
     }
     func testSettingsValidation() throws {
