@@ -1,4 +1,7 @@
 name: BandMixer
+configs:
+  Debug: debug
+  Release: release
 options:
   bundleIdPrefix: app.bandmixer
   deploymentTarget:
@@ -17,11 +20,21 @@ settings:
     IPHONEOS_DEPLOYMENT_TARGET: '18.0'
     TARGETED_DEVICE_FAMILY: '1,2'
     ENABLE_USER_SCRIPT_SANDBOXING: NO
+    ALWAYS_SEARCH_USER_PATHS: NO
     HEADER_SEARCH_PATHS:
       - $(inherited)
       - $(SRCROOT)/Native
       - $(SRCROOT)/Pods/onnxruntime-c/Headers
       - $(SRCROOT)/build/deps/flac/include
+  configs:
+    Debug:
+      ENABLE_TESTABILITY: YES
+      SWIFT_OPTIMIZATION_LEVEL: -Onone
+      GCC_OPTIMIZATION_LEVEL: '0'
+      ONLY_ACTIVE_ARCH: YES
+    Release:
+      ENABLE_TESTABILITY: NO
+      SWIFT_OPTIMIZATION_LEVEL: -O
 targets:
   BandMixer:
     type: application
