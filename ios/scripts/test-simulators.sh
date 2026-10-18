@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+failed=0
 for version in 18 26; do
   destination=$(xcrun simctl list devices available --json | python3 -c '
 import json,sys
@@ -14,13 +15,20 @@ print(matches[0]["udid"])
   xcrun simctl boot "$destination" || true
   xcrun simctl bootstatus "$destination" -b
   # Build the app explicitly before XCTest resolves its hosted test executable.
-  xcodebuild -workspace ios/BandMixer.xcworkspace -scheme BandMixer -configuration Debug \
+  if ! xcodebuild -workspace ios/BandMixer.xcworkspace -scheme BandMixer -configuration Debug \
     -destination "platform=iOS Simulator,id=$destination,arch=$(uname -m)" \
-    -destination-timeout 120 ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
+    -destination-timeout 120 ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build; then
+    failed=1
+    xcrun simctl shutdown "$destination"
+    continue
+  fi
   # XCTest inherits smoke-test opt-in via the simulator child environment.
-  SIMCTL_CHILD_BANDMIXER_YOUTUBE_SMOKE="${BANDMIXER_YOUTUBE_SMOKE:-0}" xcodebuild \
+  if ! SIMCTL_CHILD_BANDMIXER_YOUTUBE_SMOKE="${BANDMIXER_YOUTUBE_SMOKE:-0}" xcodebuild \
     -workspace ios/BandMixer.xcworkspace -scheme BandMixer -configuration Debug \
     -destination "platform=iOS Simulator,id=$destination,arch=$(uname -m)" -destination-timeout 120 \
-    -resultBundlePath "ios/build/iOS-$version.xcresult" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO test
+    -resultBundlePath "ios/build/iOS-$version.xcresult" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO test; then
+    failed=1
+  fi
   xcrun simctl shutdown "$destination"
 done
+exit "$failed"

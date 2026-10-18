@@ -48,26 +48,30 @@ enum AudioFiles {
             return try frames(target)
         }
         // AVAudioConverter owns sample-rate and channel conversion; no whole-song allocation.
-        let file = try AVAudioFile(forReading: source)
+        let file: AVAudioFile
+        do { file = try AVAudioFile(forReading: source) }
+        catch { throw AppFailure("오디오 열기 (\(source.lastPathComponent)): \(String(reflecting: error))") }
         guard let format = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 44100, channels: 2, interleaved: true),
               let converter = AVAudioConverter(from: file.processingFormat, to: format),
               let input = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 8192),
               let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8192) else { throw AppFailure("지원하지 않는 오디오 형식입니다.") }
         guard FileManager.default.createFile(atPath: target.path, contents: nil) else { throw AppFailure("PCM 파일을 만들 수 없습니다.") }
         let writer = try FileHandle(forWritingTo: target); defer { try? writer.close() }
+        let sourceFrames = file.length
         var ended = false
         while true {
             try token.check()
             var readError: Error?
             var conversionError: NSError?
             let status = converter.convert(to: output, error: &conversionError) { count, state in
-                if ended { state.pointee = .endOfStream; return nil }
+                if ended || file.framePosition >= sourceFrames { state.pointee = .endOfStream; return nil }
                 do {
                     try token.check()
-                    try file.read(into: input, frameCount: min(count, input.frameCapacity))
+                    let framesToRead = AVAudioFrameCount(min(Int64(min(count, input.frameCapacity)), sourceFrames - file.framePosition))
+                    try file.read(into: input, frameCount: framesToRead)
                     if input.frameLength == 0 { ended = true; state.pointee = .endOfStream; return nil }
                     state.pointee = .haveData; return input
-                } catch { readError = error; state.pointee = .endOfStream; ended = true; return nil }
+                } catch { readError = AppFailure("오디오 읽기 (\(file.framePosition)/\(sourceFrames)): \(String(reflecting: error))"); state.pointee = .endOfStream; ended = true; return nil }
             }
             if let readError { throw readError }
             if let conversionError { throw conversionError }

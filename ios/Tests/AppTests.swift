@@ -18,7 +18,7 @@ final class AppTests: XCTestCase {
         guard ready else { XCTFail("Bundled web screen and injected bridge must finish loading"); return }
         let bridgeType = try await web.evaluateJavaScript("typeof window.AndroidBridge.getLibraryView") as? String
         XCTAssertEqual(bridgeType, "function")
-        _ = try await web.evaluateJavaScript("window.AndroidBridge.startYoutubeSeparation('invalid');")
+        _ = try await web.evaluateJavaScript("window.AndroidBridge.startYoutubeSeparation('invalid'); true;")
         var message = ""
         for _ in 0..<50 {
             message = (try? await web.evaluateJavaScript("document.getElementById('job-detail').textContent")) as? String ?? ""
