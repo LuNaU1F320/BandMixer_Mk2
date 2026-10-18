@@ -1,8 +1,42 @@
 import XCTest
+import UIKit
+import WebKit
 @testable import BandMixer
 
 @MainActor
 final class AppTests: XCTestCase {
+    func testHostedWebScreenAndNativeBridge() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let root = try XCTUnwrap(scene.windows.first(where: { $0.isKeyWindow })?.rootViewController as? WebController)
+        root.loadViewIfNeeded()
+        let web = try XCTUnwrap(root.view.subviews.compactMap { $0 as? WKWebView }.first)
+        var ready = false
+        for _ in 0..<100 {
+            if (try? await web.evaluateJavaScript("document.readyState")) as? String == "complete" { ready = true; break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertTrue(ready, "Bundled web screen must finish loading")
+        let bridgeType = try await web.evaluateJavaScript("typeof window.AndroidBridge.getLibraryView") as? String
+        XCTAssertEqual(bridgeType, "function")
+        _ = try await web.evaluateJavaScript("window.AndroidBridge.startYoutubeSeparation('invalid');")
+        var message = ""
+        for _ in 0..<50 {
+            message = (try? await web.evaluateJavaScript("document.getElementById('job-detail').textContent")) as? String ?? ""
+            if message.contains("URL") { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertTrue(message.contains("URL"), "JavaScript command must reach native validation and return through the callback")
+        (UIApplication.shared.delegate as? AppDelegate)?.model?.sendLibrary()
+        try await Task.sleep(for: .milliseconds(200))
+        let image: UIImage = try await withCheckedThrowingContinuation { continuation in
+            web.takeSnapshot(with: nil) { image, error in
+                if let image { continuation.resume(returning: image) }
+                else { continuation.resume(throwing: error ?? AppFailure("화면을 캡처할 수 없습니다.")) }
+            }
+        }
+        let attachment = XCTAttachment(image: image)
+        attachment.name = "BandMixer hosted web screen"; attachment.lifetime = .keepAlways; add(attachment)
+    }
     func testYouTubeURLVariantsAndHostBoundary() throws {
         for url in ["https://www.youtube.com/watch?v=jNQXAC9IVRw", "https://youtu.be/jNQXAC9IVRw", "https://youtube.com/shorts/jNQXAC9IVRw"] {
             XCTAssertEqual(try YouTubeDownload.videoID(url), "jNQXAC9IVRw")

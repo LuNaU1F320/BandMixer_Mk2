@@ -16,11 +16,11 @@ print(matches[0]["udid"])
   # Build the app explicitly before XCTest resolves its hosted test executable.
   xcodebuild -workspace ios/BandMixer.xcworkspace -scheme BandMixer -configuration Debug \
     -destination "platform=iOS Simulator,id=$destination,arch=$(uname -m)" \
-    -destination-timeout 120 CODE_SIGNING_ALLOWED=NO build
+    -destination-timeout 120 ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
   # XCTest inherits smoke-test opt-in via the simulator child environment.
   SIMCTL_CHILD_BANDMIXER_YOUTUBE_SMOKE="${BANDMIXER_YOUTUBE_SMOKE:-0}" xcodebuild \
     -workspace ios/BandMixer.xcworkspace -scheme BandMixer -configuration Debug \
     -destination "platform=iOS Simulator,id=$destination,arch=$(uname -m)" -destination-timeout 120 \
-    -resultBundlePath "ios/build/iOS-$version.xcresult" CODE_SIGNING_ALLOWED=NO test
+    -resultBundlePath "ios/build/iOS-$version.xcresult" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO test
   xcrun simctl shutdown "$destination"
 done

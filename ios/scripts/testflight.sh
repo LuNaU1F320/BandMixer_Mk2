@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+umask 077
 cd "$(dirname "$0")/../.."
 for name in IOS_TEAM_ID IOS_BUNDLE_ID IOS_CERTIFICATE_BASE64 IOS_CERTIFICATE_PASSWORD IOS_PROFILE_BASE64 ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY_BASE64; do
   if [[ -z "${!name:-}" ]]; then echo "Missing required Apple setting: $name" >&2; exit 1; fi
