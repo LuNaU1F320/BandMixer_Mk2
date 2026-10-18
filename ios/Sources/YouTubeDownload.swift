@@ -75,7 +75,7 @@ private final class ResumableAudioTransfer: NSObject, URLSessionDataDelegate, @u
     func start() async throws {
         try token.check()
         guard url.scheme?.lowercased() == "https" else { throw AppFailure("HTTPS 음원 주소만 지원합니다.") }
-        try await withCheckedThrowingContinuation { continuation in
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             lock.lock(); defer { lock.unlock() }
             guard !cancelled else { continuation.resume(throwing: CancellationError()); return }
             self.continuation = continuation
