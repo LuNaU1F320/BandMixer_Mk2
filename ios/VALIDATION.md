@@ -73,3 +73,13 @@ Windows 샌드박스에서는 Git Bash의 프로세스 시작과 CMake/MSVC 디�
 - 두 기기의 청취·배속·A/B/전체 반복·전화/출력 변경·장시간 분리 메모리·발열·응답성.
 
 실기기 확인 절차와 Apple 설정은 [README.md](README.md)에 있습니다. 빌드/호스트 수치 검사를 실기기 청취·백그라운드 정책의 증거로 사용하지 않습니다.
+
+## 0.1.3 (4) 설치 파일 — 2026-10-19
+
+- 실행 [39235144670](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39235144670), 소스 `4c71317`: 성공. build job 2분 39초. `build_only=true`, `upload_testflight=false`, `youtube_smoke=false`.
+- 브리지·공유 웹·컴파일한 네이티브 DSP 검사 및 기기용 Archive 성공. 시뮬레이터·유튜브 네트워크 검사·TestFlight 업로드는 생략했다. 이번에 추가한 Swift XCTest는 실행하지 않았다.
+- artifact `ios-build-18-1`을 `ios/build/actions-playback-013/`로 다운로드 완료 후 `scripts/package-unsigned.py` 실행.
+- IPA: `ios/build/free-device-test/BandMixer-0.1.3-test-unsigned.ipa`, 51,290,873 bytes, SHA-256 `4bfa4d04bb9c8206167aeb720cc2a98386cbb4551bc41700f73eafc20eea91ee`.
+- ZIP CRC·모델 SHA·Mach-O 실행 권한 검사 통과. Info.plist의 0.1.3/4·iPhoneOS·최소 iOS 18.0·device family [1,2]·아이콘 확인. 번들의 JS/공유 CSS/iOS 레이아웃이 CRLF 정규화 후 현재 소스와 일치하며 레이아웃 링크가 포함됨을 확인했다.
+- 기존 IPA는 보존했다. iLoader에서 기존과 같은 계정으로 재서명/덮어 설치한다. 앱 삭제는 필요하지 않다.
+- 재생 바 정지/출력 위치 보정·전체 반복 전환·A/B 핀 간격·세로/가로 배치·제목 스크롤·작업 단계/오류 만료·다운로드 보존을 포함한다. 실제 iPhone/iPad에서 소리와 재생 바가 맞는지, 백그라운드 분리 실패 후 같은 링크 재시도가 다운로드 없이 실행되는지는 미검증이다. 빌드 성공을 해당 동작의 실기기 성공으로 기록하지 않는다.
