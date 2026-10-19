@@ -109,6 +109,7 @@ bool BandMixerSeparate(const char* model,const char* pcm,const char* directory,B
         const auto bytes=std::filesystem::file_size(pcm);
         require(bytes>0 && bytes%4==0,"분리할 음원이 비어 있습니다.");
         const int64_t total=static_cast<int64_t>(bytes/4);
+        if (progress) progress(context,0.1,"loading");
         Ort::Env env(ORT_LOGGING_LEVEL_WARNING,"BandMixer");
         Ort::SessionOptions options;
         options.SetIntraOpNumThreads(4); options.SetInterOpNumThreads(1);
@@ -142,6 +143,7 @@ bool BandMixerSeparate(const char* model,const char* pcm,const char* directory,B
             for (int i=0;i<length;++i) { input[i]=raw[2*i]/32768.f; input[segment+i]=raw[2*i+1]/32768.f; }
             auto normalization=dsp.forward(input.data(),spec.data()); preparationMs+=ms(Clock::now()-prep);
             check(token); const auto infer=Clock::now();
+            if (progress) progress(context,0.1+0.7*offset/total,"inferencing");
             if (normalization.mean!=0 || normalization.std!=0)
                 session.Run(cancellation(token).run,inputs,&inputTensor,1,outputs,&outputTensor,1);
             inferenceMs+=ms(Clock::now()-infer); check(token);

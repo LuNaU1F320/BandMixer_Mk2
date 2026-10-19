@@ -16,14 +16,21 @@ enum YouTubeDownload {
         guard let id, id.range(of: "^[A-Za-z0-9_-]{11}$", options: .regularExpression) != nil else { throw AppFailure("지원하는 유튜브 URL이 아닙니다.") }
         return id
     }
-    static func download(_ text: String, directory: URL, token: JobCancellation,
+    static func download(_ text: String, directory: URL, token: JobCancellation, cache: YouTubeSourceCache? = nil,
                          progress: @escaping @Sendable (String, String, Double?) -> Void) async throws -> (URL, String) {
         let id = try videoID(text)
+        try token.check()
+        if let restored = try cache?.restore(id, to: directory) {
+            try token.check()
+            progress("importing", "이전에 다운로드한 음원으로 다시 분리합니다.", 0.05)
+            return restored
+        }
         var lastError: Error = AppFailure("유튜브 다운로드에 실패했습니다.")
         for attempt in 1...3 {
             try token.check()
+            var audioDownloaded = false
             do {
-                progress("youtube", "유튜브 음원 정보를 확인하고 있습니다. (\(attempt)/3)", nil)
+                progress("youtube", "유튜브 음원 확인 중", nil)
                 // Explicit local-only: no remote fallback, proxy, or third-party extraction server.
                 let video = YouTube(videoID: id, methods: [.local])
                 let streams = try await video.streams
@@ -36,14 +43,21 @@ enum YouTubeDownload {
                 progress("downloading", "유튜브 음원을 다운로드합니다.", 0)
                 let transfer = ResumableAudioTransfer(url: stream.url, destination: destination, token: token, progress: progress)
                 try await withTaskCancellationHandler { try await transfer.start() } onCancel: { transfer.cancel() }
+                audioDownloaded = true
+                let title = metadata?.title.isEmpty == false ? metadata!.title : "YouTube \(id)"
+                // Commit the completed audio before optional artwork or separation can be interrupted.
+                try cache?.store(id, title: title, audio: destination, staging: directory)
                 try token.check()
                 if let thumbnail = metadata?.thumbnail {
                     progress("downloading", "유튜브 커버 이미지를 준비합니다.", 0.05)
                     try await CoverArtwork.download(thumbnail.url, directory: directory, token: token)
                 }
-                return (destination, metadata?.title.isEmpty == false ? metadata!.title : "YouTube \(id)")
+                try cache?.store(id, title: title, audio: destination, staging: directory)
+                try token.check()
+                return (destination, title)
             } catch {
                 try token.check(); lastError = error
+                if audioDownloaded { throw error }
                 if let failure = error as? HTTPDownloadFailure, [401, 403, 404, 429].contains(failure.status) { throw error }
                 if attempt < 3 { try await Task.sleep(for: .seconds(attempt)) }
             }
@@ -147,7 +161,7 @@ private final class ResumableAudioTransfer: NSObject, URLSessionDataDelegate, @u
             let now = Date.timeIntervalSinceReferenceDate
             if now - lastReported > 0.2 {
                 lastReported = now
-                progress("downloading", "유튜브 음원 다운로드 중 · \(url.host ?? "")", expected > 0 ? 0.05 * Double(received) / Double(expected) : nil)
+                progress("downloading", "유튜브 음원 다운로드 중", expected > 0 ? 0.05 * Double(received) / Double(expected) : nil)
             }
         } catch { failure = error; dataTask.cancel() }
     }

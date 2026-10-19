@@ -310,6 +310,15 @@
   if (seekSlider) {
     seekSlider.addEventListener('touchstart', () => { isSeeking = true; }, { passive: true });
     seekSlider.addEventListener('mousedown', () => { isSeeking = true; });
+    const releaseSeek = () => { isSeeking = false; };
+    // Scrolling, interruption, or a tap without a changed value may never emit `change`.
+    seekSlider.addEventListener('touchcancel', releaseSeek, { passive: true });
+    window.addEventListener('pointercancel', releaseSeek);
+    window.addEventListener('pointerup', releaseSeek);
+    window.addEventListener('touchend', releaseSeek, { passive: true });
+    window.addEventListener('mouseup', releaseSeek);
+    window.addEventListener('blur', releaseSeek);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) releaseSeek(); });
     seekSlider.addEventListener('change', () => {
       isSeeking = false;
       Bridge.seek(parseFloat(seekSlider.value));
@@ -788,6 +797,13 @@
   }
 
   // 11. Native Callbacks
+  let playbackErrorKey = '';
+  let playbackErrorTimer = null;
+  let playbackErrorDismissed = false;
+  let jobMessageKey = '';
+  let jobMessageTimer = null;
+  let jobMessageDismissed = false;
+
   window.onPlaybackStateChange = function (state) {
     if (!state) return;
     isPlaying = Boolean(state.playing);
@@ -797,8 +813,18 @@
     if (!playbackReady) abLoop = { a: null, b: null, active: false };
     updateABVisuals();
     [playBtn, restartBtn, repeatBtn, seekSlider].forEach(button => { if (button) button.disabled = !state.ready; });
-    if (state.error) text('subtitle', state.error);
-    else if (currentTrack) text('subtitle', state.ready ? `4파트 · ${time(state.duration)}` : '음원을 준비하고 있습니다…');
+    const errorKey = state.error ? `${currentTrack?.id || ''}:${state.error}` : '';
+    if (errorKey !== playbackErrorKey) {
+      clearTimeout(playbackErrorTimer);
+      playbackErrorKey = errorKey;
+      playbackErrorDismissed = false;
+      if (errorKey) playbackErrorTimer = setTimeout(() => {
+        playbackErrorDismissed = true;
+        text('subtitle', currentTrack ? `4파트 · ${time(playbackDuration)}` : '곡을 선택하세요.');
+      }, 10000);
+    }
+    if (state.error && !playbackErrorDismissed) text('subtitle', state.error);
+    else if (currentTrack) text('subtitle', state.error || state.ready ? `4파트 · ${time(state.duration || playbackDuration)}` : '음원을 준비하고 있습니다…');
     if (playBtn) {
       const icon = isPlaying ? 'pause' : 'play';
       if (playBtn.dataset.icon !== icon) {
@@ -810,13 +836,13 @@
       playBtn.title = label;
     }
 
+    const dur = state.duration || currentTrack?.duration || 0;
+    if (seekSlider) seekSlider.max = String(dur > 0 ? dur : 1);
     if (!isSeeking && seekSlider) {
       seekSlider.value = String(state.position || 0);
       text('elapsed', time(state.position));
     }
-    const dur = state.duration || currentTrack?.duration || 0;
     text('duration', time(dur));
-    if (seekSlider) seekSlider.max = String(dur > 0 ? dur : 1);
   };
 
   window.onJobProgress = function (job) {
@@ -826,6 +852,17 @@
     if (!jobPanel) return;
 
     const active = Boolean(job?.active);
+    const transient = !active && ['error', 'failed', 'cancelled'].includes(job?.stage);
+    const messageKey = transient ? `${job.stage}:${job.detail || ''}` : '';
+    if (messageKey !== jobMessageKey) {
+      clearTimeout(jobMessageTimer);
+      jobMessageKey = messageKey;
+      jobMessageDismissed = false;
+      if (messageKey) jobMessageTimer = setTimeout(() => {
+        jobMessageDismissed = true;
+        jobPanel.hidden = true;
+      }, 10000);
+    }
     if (addSourceBtn) addSourceBtn.disabled = active;
     if (addYoutubeBtn) addYoutubeBtn.disabled = active;
     const convertButton = el('convert-flac');
@@ -837,7 +874,7 @@
       return;
     }
 
-    jobPanel.hidden = false;
+    jobPanel.hidden = transient && jobMessageDismissed;
     if (cancelBtn) cancelBtn.hidden = !active;
     if (progressEl) {
       progressEl.hidden = !active;
@@ -846,21 +883,40 @@
       } else { progressEl.removeAttribute('value'); }
     }
     const titles = {
-      starting: '분리 준비 중',
+      starting: '작업 준비 중',
+      importing: '음원 준비 중',
+      youtube: '유튜브 음원 확인 중',
       downloading: '유튜브 음원 다운로드 중',
-      decoding: '음원 디코딩 중',
-      loading: '분리 모델 로드 중',
-      separating: '4파트 온디바이스 분리 중',
-      writing: '파트 저장 중',
-      converting: 'FLAC 변환 중',
+      decoding: '음원 처리 중',
+      loading: '음원 분리 준비 중',
+      separating: '음원 분리 중',
+      inferencing: '음원 분리 중',
+      writing: '음원 저장 중',
+      converting: '음원 변환 중',
       complete: '작업 완료',
       error: '작업 실패',
       failed: '작업 실패',
       cancelled: '작업 취소'
     };
-    text('job-title', titles[job.stage] || '음원 분리 중');
-    text('job-detail', job.detail || '보컬 · 드럼 · 베이스 · 기타');
+    text('job-title', titles[job.stage] || '음원 처리 중');
+    const detail = active ? (job.detail?.includes('화면을 유지해 주세요') ? '화면을 유지해 주세요.' : '')
+      : job.stage === 'complete' ? '작업이 완료되었습니다.' : (job.detail || '');
+    text('job-detail', detail);
+    const detailEl = el('job-detail');
+    if (detailEl) detailEl.hidden = !detail;
   };
+
+  function updateLibraryTitleScroll(title) {
+    const content = title.children[0];
+    if (!content) return;
+    const distance = Math.max(0, content.getBoundingClientRect().width - title.clientWidth);
+    title.classList.toggle('is-overflowing', distance > 1);
+    title.style.setProperty('--title-travel', `${-distance}px`);
+    title.style.setProperty('--title-duration', `${Math.max(6, distance / 28 + 3)}s`);
+  }
+  const libraryTitleObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(entries => {
+    entries.forEach(entry => updateLibraryTitleScroll(entry.target));
+  });
 
   window.onLibraryViewUpdate = function (view) {
     if (!view) return;
@@ -870,6 +926,7 @@
     // Render Library Track List
     const trackListEl = el('tracks');
     if (trackListEl) {
+      libraryTitleObserver?.disconnect();
       trackListEl.replaceChildren();
       if (!view.tracks || view.tracks.length === 0) {
         const empty = document.createElement('p');
@@ -903,7 +960,11 @@
           info.className = 'track-info';
           const titleSpan = document.createElement('span');
           titleSpan.className = 'track-title';
-          titleSpan.textContent = t.title;
+          const titleContent = document.createElement('span');
+          titleContent.className = 'track-title-content';
+          titleContent.textContent = t.title;
+          titleSpan.append(titleContent);
+          titleSpan.title = t.title;
           const durSmall = document.createElement('small');
           durSmall.textContent = time(t.duration);
           info.append(titleSpan, durSmall);
@@ -923,6 +984,8 @@
 
           btn.append(thumb, info, delBtn);
           trackListEl.append(btn);
+          libraryTitleObserver?.observe(titleSpan);
+          requestAnimationFrame(() => updateLibraryTitleScroll(titleSpan));
         });
       }
     }

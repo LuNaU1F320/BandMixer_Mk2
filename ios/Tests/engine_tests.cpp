@@ -5,6 +5,7 @@
 #include <array>
 #include <vector>
 #include <stdexcept>
+#include <algorithm>
 void require(bool condition,const char* error) { if (!condition) throw std::runtime_error(error); }
 int main(int argc,char** argv) {
     try {
@@ -12,7 +13,11 @@ int main(int argc,char** argv) {
         const auto root=std::filesystem::path(argv[3]); std::filesystem::create_directories(root);
         auto token=BandMixerCreateCancellation(); require(token!=nullptr,"cancellation allocation");
         char error[2048]{};
-        require(BandMixerSeparate(argv[1],argv[2],root.string().c_str(),token,nullptr,nullptr,error,sizeof(error)),error);
+        std::vector<std::string> stages;
+        auto progress=[](void* context,double,const char* stage) { static_cast<std::vector<std::string>*>(context)->emplace_back(stage); };
+        require(BandMixerSeparate(argv[1],argv[2],root.string().c_str(),token,progress,&stages,error,sizeof(error)),error);
+        require(!stages.empty() && stages.front()=="loading","model setup stage must be reported before inference");
+        require(std::find(stages.begin(),stages.end(),"inferencing")!=stages.end(),"inference stage must be distinguishable from decoding");
         for (const auto* name:{"vocals","drums","bass","other"}) {
             auto flac=(root/(std::string(name)+".flac")).string(); auto decoded=(root/(std::string(name)+".decoded.pcm")).string();
             require(BandMixerDecodeFlac(flac.c_str(),decoded.c_str(),token,error,sizeof(error)),error);

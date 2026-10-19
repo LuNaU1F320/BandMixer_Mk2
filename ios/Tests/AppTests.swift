@@ -210,4 +210,30 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(track.stems.count, 4)
         for stem in track.stems { try AudioFiles.validateFlac(store.resolve(stem), frames: result.1) }
     }
+    func testCompletedYouTubeDownloadSurvivesFailedJobCleanupAndRestart() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = try LibraryStore(root: root)
+        let staging = library.pending.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        let audio = staging.appendingPathComponent("youtube.m4a")
+        let bytes = Data(repeating: 7, count: 1024)
+        try bytes.write(to: audio)
+        let cache = YouTubeSourceCache(root: library.downloads)
+        XCTAssertFalse(cache.contains("jNQXAC9IVRw"))
+        try cache.store("jNQXAC9IVRw", title: "보존 검사", audio: audio, staging: staging)
+        let restarted = try LibraryStore(root: root)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staging.path))
+        let retry = restarted.pending.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: retry, withIntermediateDirectories: true)
+        let restored = try XCTUnwrap(YouTubeSourceCache(root: restarted.downloads).restore("jNQXAC9IVRw", to: retry))
+        XCTAssertEqual(restored.1, "보존 검사")
+        XCTAssertEqual(try Data(contentsOf: restored.0), bytes)
+        XCTAssertTrue(restarted.snapshot.tracks.isEmpty, "An unfinished separation must not register a song")
+        XCTAssertThrowsError(try cache.remove("../outside"))
+        try Data().write(to: cache.root.appendingPathComponent("jNQXAC9IVRw/source.m4a"))
+        XCTAssertFalse(cache.contains("jNQXAC9IVRw"), "Incomplete files must never be reused")
+        try cache.remove("jNQXAC9IVRw")
+        XCTAssertFalse(cache.contains("jNQXAC9IVRw"))
+    }
 }

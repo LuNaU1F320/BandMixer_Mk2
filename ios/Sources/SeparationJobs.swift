@@ -12,11 +12,18 @@ private let nativeProgress: @convention(c) (UnsafeMutableRawPointer?, Double, Un
     guard let context, let stage else { return }
     let owner = Unmanaged<NativeProgressContext>.fromOpaque(context).takeUnretainedValue()
     let step = String(cString: stage)
-    owner.report(step, step == "writing" ? "FLAC 파트를 저장하고 있습니다." : "SCNet 4파트 분리 중 · \(Int(value * 100))%", value)
+    let detail: String
+    switch step {
+    case "loading": detail = "음원 분리 준비 중"
+    case "inferencing": detail = "음원 분리 중"
+    case "writing": detail = "음원 저장 중"
+    default: detail = "음원 분리 중"
+    }
+    owner.report(step, detail, value)
 }
 
 enum SeparationWorker {
-    static func run(source: SeparationSource, staging: URL, token: JobCancellation,
+    static func run(source: SeparationSource, staging: URL, token: JobCancellation, downloadCache: YouTubeSourceCache? = nil,
                     report: @escaping @Sendable (String, String, Double?) -> Void) async throws -> (String, Int64) {
         let started = Date()
         let downloadStarted = Date()
@@ -33,17 +40,18 @@ enum SeparationWorker {
             try writer.synchronize()
             title = url.deletingPathExtension().lastPathComponent
         case .youtube(let url):
-            (input, title) = try await YouTubeDownload.download(url, directory: staging, token: token, progress: report)
+            (input, title) = try await YouTubeDownload.download(url, directory: staging, token: token, cache: downloadCache, progress: report)
         }
         let downloadMs = Date().timeIntervalSince(downloadStarted) * 1000
-        report("loading", "SCNet 모델을 확인하고 있습니다.", 0.05)
+        report("loading", "음원 분리 준비 중", 0.05)
         try token.check(); let model = try AudioFiles.verifyModel()
-        report("decoding", "44.1kHz 스테레오 음원을 준비하고 있습니다.", 0.08)
+        report("decoding", "음원 처리 중", 0.08)
         let decoded = staging.appendingPathComponent("decoded.pcm")
         let decodeStarted = Date()
         let frames = try AudioFiles.decode(input, to: decoded, token: token)
         let decodeMs = Date().timeIntervalSince(decodeStarted) * 1000
         let progress = NativeProgressContext(token: token, report: report)
+        report("separating", "음원 분리 중", 0.1)
         try token.check()
         try withExtendedLifetime(progress) {
             try AudioFiles.native { error, capacity in
@@ -88,7 +96,7 @@ final class SeparationJobs {
 
     init(library: LibraryStore) {
         self.library = library
-        if library.recoveredInterruptedJob { status = JobStatus(stage: "cancelled", detail: "이전 미완료 작업을 정리했습니다. 원곡을 선택해 다시 시도해 주세요.") }
+        if library.recoveredInterruptedJob { status = JobStatus(stage: "cancelled", detail: "이전 미완료 작업을 정리했습니다. 원곡을 선택하거나 같은 유튜브 링크로 다시 시도해 주세요.") }
     }
     func registerBackgroundTask() {
         if #available(iOS 26.0, *) {
@@ -121,7 +129,12 @@ final class SeparationJobs {
         guard #available(iOS 26.0, *), let continued = task as? BGContinuedProcessingTask else { task.setTaskCompleted(success: false); backgroundRequested = false; beginWorker(); return }
         backgroundTask = continued
         continued.progress.totalUnitCount = 1000
-        continued.expirationHandler = { [weak self] in Task { @MainActor in self?.cancel(reason: "시스템이 백그라운드 작업을 중단했습니다. 다시 시도해 주세요.") } }
+        continued.expirationHandler = { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.cancel(reason: "시스템이 백그라운드 작업을 중단했습니다. 중단 시점: \(self.status.detail)")
+            }
+        }
         status.detail = "백그라운드 분리를 시작합니다. 시스템 상황에 따라 중단될 수 있습니다."
         onChange?(); beginWorker()
     }
@@ -130,6 +143,7 @@ final class SeparationJobs {
         let staging = library.pending.appendingPathComponent(id, isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: staging.path)
             try Data().write(to: staging.appendingPathComponent(".incomplete"))
         } catch { try? FileManager.default.removeItem(at: staging); finish(id: id, success: false, detail: error.localizedDescription); return }
         let report: @Sendable (String, String, Double?) -> Void = { [weak self] stage, detail, fraction in
@@ -144,8 +158,9 @@ final class SeparationJobs {
                 self.onChange?()
             }
         }
+        let downloadCache = YouTubeSourceCache(root: library.downloads)
         let operation = Task.detached(priority: .userInitiated) {
-            try await SeparationWorker.run(source: source, staging: staging, token: token, report: report)
+            try await SeparationWorker.run(source: source, staging: staging, token: token, downloadCache: downloadCache, report: report)
         }
         self.operation = operation
         worker = Task { [weak self] in
@@ -158,11 +173,16 @@ final class SeparationJobs {
                 let detail = String(format: "4파트 FLAC 저장 완료 · 다운로드 %.1f초 · 분리 %.1f초 · 전체 %.1f초",
                     (timings["downloadMs"] as? Double ?? 0) / 1000, (timings["separationTotalMs"] as? Double ?? 0) / 1000, (timings["totalMs"] as? Double ?? 0) / 1000)
                 try self.library.register(id: id, title: result.0, duration: Double(result.1) / 44100, staging: staging)
+                if case .youtube(let url) = source, let videoID = try? YouTubeDownload.videoID(url) { try? downloadCache.remove(videoID) }
                 self.finish(id: id, success: true, detail: detail)
                 self.onRegistered?(id)
             } catch {
                 try? FileManager.default.removeItem(at: staging)
-                self?.finish(id: id, success: false, detail: self?.stopReason ?? error.localizedDescription)
+                var detail = self?.stopReason ?? error.localizedDescription
+                if case .youtube(let url) = source, let videoID = try? YouTubeDownload.videoID(url), downloadCache.contains(videoID) {
+                    detail += " · 다운로드한 음원은 보관했습니다. 같은 링크로 다시 시도하면 다운로드 없이 분리합니다."
+                }
+                self?.finish(id: id, success: false, detail: detail)
             }
         }
     }

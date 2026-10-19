@@ -601,6 +601,19 @@ main#layout {
 .track-thumb-placeholder { font-size: 15px; color: var(--mygo-blue); }
 .track-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .track-title { font-size: 12px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.track-title-content { display: inline-block; white-space: nowrap; }
+.track-title.is-overflowing { text-overflow: clip; }
+.track-title.is-overflowing .track-title-content {
+  animation: library-title-scroll var(--title-duration) linear infinite alternate;
+}
+@keyframes library-title-scroll {
+  0%, 12% { transform: translateX(0); }
+  88%, 100% { transform: translateX(var(--title-travel)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .track-title.is-overflowing { text-overflow: ellipsis; }
+  .track-title.is-overflowing .track-title-content { animation: none; display: inline; }
+}
 .track-info small { font-size: 10px; color: var(--muted); }
 .track-delete-btn {
   opacity: 0;
@@ -620,6 +633,7 @@ main#layout {
   margin-left: auto;
   transition: opacity .15s ease, background .15s ease, color .15s ease;
 }
+.track.selected .track-delete-btn { opacity: 0.4; }
 .track:hover .track-delete-btn,
 .track-delete-btn:focus-visible {
   opacity: 0.7;

@@ -55,6 +55,7 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
             config.userContentController.addUserScript(WKUserScript(source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             config.userContentController.add(WeakWebBridge(self), name: "bandMixer")
             web = WKWebView(frame: .zero, configuration: config)
+            web.allowsLinkPreview = false
             web.navigationDelegate = self; web.uiDelegate = self; web.translatesAutoresizingMaskIntoConstraints = false
             view.backgroundColor = .systemBackground; view.addSubview(web)
             NSLayoutConstraint.activate([

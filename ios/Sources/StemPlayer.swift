@@ -62,7 +62,10 @@ private final class StemFeeder: @unchecked Sendable {
             }
         } catch { failure = error.localizedDescription }
     }
-    func state() -> (Bool, String?) { queue.sync { (ended && BandMixerPlaybackBuffered(buffer.handle) == 0, failure) } }
+    func state() -> (Bool, String?) { queue.sync { ((ended && BandMixerPlaybackBuffered(buffer.handle) == 0) || BandMixerPlaybackAtEnd(buffer.handle), failure) } }
+    func setLooping(_ enabled: Bool) {
+        queue.sync { looping = enabled; if enabled { ended = false }; fill() }
+    }
     func stop() {
         queue.sync { timer?.cancel(); timer = nil; readers.forEach { try? $0.close() }; readers = [] }
     }
@@ -149,6 +152,7 @@ final class StemPlayer {
     private func rebuild(at frame: Int64) throws {
         let playing = state.playing
         engine.stop(); feeder?.stop(); feeder = nil; timePitch.auAudioUnit.reset()
+        BandMixerPlaybackLooping(buffer.handle, range != nil || state.looping)
         feeder = try StemFeeder(files: pcmFiles, buffer: buffer, total: total,
             start: max(0, min(total, frame)), range: range, looping: state.looping)
         endObserved = nil
@@ -179,15 +183,21 @@ final class StemPlayer {
     func master(_ value: Float) { BandMixerPlaybackMaster(buffer.handle, value) }
     func apply(_ settings: TrackSettings, master: Float) {
         for i in 0..<4 { gain(index: i, value: settings.gains[i], muted: settings.muted[i]) }
-        self.master(master); timePitch.rate = settings.speed; state.speed = settings.speed
+        self.master(master)
+        if timePitch.rate != settings.speed { timePitch.rate = settings.speed }
+        state.speed = settings.speed
         if state.looping != settings.looping {
             state.looping = settings.looping
-            do { if state.ready { try rebuild(at: BandMixerPlaybackPosition(buffer.handle)) } }
-            catch { state.error = error.localizedDescription; pause() }
+            BandMixerPlaybackLooping(buffer.handle, range != nil || settings.looping)
+            feeder?.setLooping(settings.looping)
         }
     }
     func snapshot() -> PlaybackState {
-        state.position = Double(BandMixerPlaybackPosition(buffer.handle)) / 44100
+        // The source renders ahead of the sound leaving TimePitch and the output device.
+        // Query actual rendered sample history so latency compensation also respects A/B wraps.
+        let latency = max(source.outputPresentationLatency, timePitch.auAudioUnit.latency)
+        let delay = Int64(max(0, latency) * 44100 * Double(state.speed))
+        state.position = min(state.duration, Double(BandMixerPlaybackPresentedPosition(buffer.handle, delay)) / 44100)
         if let (ended, failure) = feeder?.state() {
             if let failure { state.error = failure; state.ready = false; pause() }
             if ended && state.playing {

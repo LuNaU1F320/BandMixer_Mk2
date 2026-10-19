@@ -25,6 +25,9 @@ void BandMixerRenderPlayback(BandMixerPlayback playback, int count, float* left,
 void BandMixerPlaybackGain(BandMixerPlayback playback, int stem, float gain);
 void BandMixerPlaybackMaster(BandMixerPlayback playback, float gain);
 int64_t BandMixerPlaybackPosition(BandMixerPlayback playback);
+int64_t BandMixerPlaybackPresentedPosition(BandMixerPlayback playback, int64_t delayFrames);
+void BandMixerPlaybackLooping(BandMixerPlayback playback, bool enabled);
+bool BandMixerPlaybackAtEnd(BandMixerPlayback playback);
 int BandMixerPlaybackBuffered(BandMixerPlayback playback);
 #ifdef __cplusplus
 }

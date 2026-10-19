@@ -27,6 +27,20 @@ void ringTests() {
     BandMixerWritePlayback(p,raw.data(),2048,3); BandMixerWritePlayback(p,raw.data(),2048,1);
     BandMixerRenderPlayback(p,2048,l.data(),r.data()); check(BandMixerPlaybackPosition(p)==2051,"B boundary cursor");
     BandMixerRenderPlayback(p,2048,l.data(),r.data()); check(BandMixerPlaybackPosition(p)==2049,"A loop cursor");
+    check(BandMixerPlaybackPresentedPosition(p,2048)==2051,"presentation history preserves pre-wrap position");
+    BandMixerResetPlayback(p,100);
+    check(BandMixerPlaybackPresentedPosition(p,100)==100,"seek anchor while pipeline fills");
+    check(BandMixerWritePlayback(p,raw.data(),4,100),"short tail write");
+    check(BandMixerWritePlayback(p,raw.data(),4,0),"prefetched repeat head write");
+    BandMixerPlaybackLooping(p,false);
+    BandMixerRenderPlayback(p,8,l.data(),r.data());
+    check(BandMixerPlaybackPosition(p)==104 && BandMixerPlaybackAtEnd(p),"repeat off stops before buffered wrap");
+    check(l[3]!=0 && l[4]==0 && BandMixerPlaybackBuffered(p)==4,"repeat off retains pending head");
+    check(BandMixerPlaybackPresentedPosition(p,2)==104,"presentation clock drains latency at EOF");
+    BandMixerPlaybackLooping(p,true);
+    BandMixerRenderPlayback(p,4,l.data(),r.data());
+    check(l[0]!=0 && BandMixerPlaybackPosition(p)==4 && !BandMixerPlaybackAtEnd(p),"repeat on resumes without reset");
+    check(BandMixerPlaybackPresentedPosition(p,4)==104,"audible cursor remains at tail during output latency");
     BandMixerDestroyPlayback(p);
 }
 void overlapTests() {

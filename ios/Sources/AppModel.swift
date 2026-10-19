@@ -19,9 +19,11 @@ final class AppModel {
             if UIApplication.shared.applicationState == .active { Task { @MainActor in await self.load(id) } }
         }
         jobs.registerBackgroundTask()
-        poll = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+        let poll = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.sendPlayback() }
         }
+        RunLoop.main.add(poll, forMode: .common)
+        self.poll = poll
     }
     func send<T: Encodable>(_ callback: String, _ payload: T) {
         guard UIApplication.shared.applicationState != .background else { return }

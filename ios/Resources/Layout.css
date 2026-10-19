@@ -1,0 +1,38 @@
+/* iOS layout shared by the app build and review preview. */
+html,body{-webkit-text-size-adjust:100%;overscroll-behavior:none}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+img{-webkit-user-drag:none;pointer-events:none}
+.workspace,.player,.mixer{transition:none!important}
+.theme-toggle-btn{top:10px!important;right:16px!important;bottom:auto!important;left:auto!important}
+.sidebar-toggle-btn{top:10px!important;left:16px!important}
+button,label,input{-webkit-tap-highlight-color:transparent}
+input[type=text],textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+.workspace{height:100dvh!important;width:100%!important;max-width:none!important;overflow-x:hidden!important;overflow-y:auto!important;padding:54px 16px 20px!important;display:block!important}
+.player{height:auto!important;min-height:100%!important;justify-content:flex-start!important;gap:14px!important}
+.now-playing,.mixer,.player-deck{flex-shrink:0!important;min-width:0!important;width:100%!important;box-sizing:border-box!important}
+.now-playing-info{min-width:0}.title-row{min-width:0}#title{min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.title-edit-btn{flex:none}
+.rename-box{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;width:100%;min-width:0}
+.rename-box input{min-width:0;width:100%;font-size:16px}.rename-box button{white-space:nowrap;flex:none}
+.mixer{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-template-rows:auto!important;min-height:0!important;max-height:none!important;gap:12px!important;flex:none!important}
+.stem{min-height:168px!important;height:auto!important;min-width:0!important;padding:14px!important;gap:12px!important;box-sizing:border-box!important}
+.stem-top,.stem-header-left,.stem-bottom{min-width:0!important}.stem-slider-group{min-width:0!important;width:100%!important;flex:none!important}.stem-slider-rail{width:100%!important;height:28px!important}
+.stem-bottom .mute{white-space:nowrap!important}.stem-quick-group{flex-wrap:nowrap!important}.stem-quick-btn{min-width:36px!important}
+.player-deck{margin-top:0!important;padding:16px!important;height:auto!important}
+.timeline-header{display:flex!important;flex-wrap:nowrap!important;justify-content:space-between!important;gap:8px!important;align-items:center!important;min-width:0}
+.ab-control-group{display:flex!important;align-items:center!important;gap:6px!important;flex:none!important}
+.ab-status-text{display:none!important}
+.ab-label,.ab-btn,.ab-switch-label{white-space:nowrap!important}
+.ab-switch-wrapper{white-space:nowrap!important;min-height:30px!important;flex:none!important}.ab-btn{min-height:30px!important;padding:4px 8px!important}
+.timeline-section{gap:28px!important}
+@media(max-width:650px){.ab-switch-label{display:none!important}}
+@media(max-width:350px){.ab-control-group{gap:4px!important}.ab-btn{padding:4px!important}.ab-btn.ab-clear{width:20px!important;padding:0!important}}
+.timeline-row,.seek-track-wrapper{min-width:0!important}.time-label{flex:none!important}
+@media(max-width:650px){
+  .workspace{padding:52px 10px 16px!important}.mixer{grid-template-columns:minmax(0,1fr)!important}.stem{min-height:160px!important}
+  .now-playing{align-items:flex-start!important;padding:10px!important;gap:8px!important}
+  .ab-label{font-size:11px!important}
+  .transport-dock{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:14px!important;padding:12px!important}.transport-center-group{grid-column:1/-1!important;width:100%!important;order:0!important}.speed-control-group,.master-volume-group{width:100%!important;max-width:none!important;min-width:0!important;order:1!important}
+  .rename-box{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.rename-box input{grid-column:1/-1}.rename-box button{width:100%}
+}
+@media(orientation:portrait){.mixer{grid-template-columns:minmax(0,1fr)!important}}
+@media(hover:none){button,.stem{transition:none!important}#cover:hover:not(:disabled),.play-btn:hover{transform:none!important}.stem:hover{transform:none!important}}

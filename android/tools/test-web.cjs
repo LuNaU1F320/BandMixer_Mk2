@@ -29,9 +29,11 @@ const previews = [];
 const loopCalls = [];
 const seeks = [];
 const documentEvents = {};
+const windowEvents = {};
 const timers = new Map();
+const timerDelays = new Map();
 let timerId = 0;
-const window = {addEventListener() {}, removeEventListener() {}, AndroidBridge: {
+const window = {addEventListener(type, fn) {(windowEvents[type] ??= []).push(fn);}, removeEventListener(type, fn) {windowEvents[type] = (windowEvents[type] || []).filter(item => item !== fn);}, AndroidBridge: {
   getLibraryView: () => JSON.stringify(empty), setSettings: (...args) => calls.push(args),
   previewStemGain: (...args) => previews.push(args),
   setLoopRange: (...args) => loopCalls.push(args), seek: seconds => seeks.push(seconds),
@@ -40,13 +42,30 @@ const window = {addEventListener() {}, removeEventListener() {}, AndroidBridge: 
 runInNewContext(readFileSync(require('node:path').join(__dirname, '../app/src/main/assets/web/app.js'), 'utf8'), {
   window, document: {addEventListener: (name, fn) => {documentEvents[name] = fn;}, getElementById: element, querySelectorAll: () => [], createElement: () => new Element(), documentElement: new Element()},
   localStorage: {getItem() {}, setItem() {}}, console,
-  setTimeout: fn => {timers.set(++timerId, fn); return timerId;}, clearTimeout: id => timers.delete(id), confirm: () => true,
+  setTimeout: (fn, delay) => {timers.set(++timerId, fn); timerDelays.set(timerId, delay); return timerId;}, clearTimeout: id => timers.delete(id), confirm: () => true,
   alert() {}, requestAnimationFrame: fn => fn(), Event: class {constructor(type) {this.type = type;}},
 });
 const track = {id: 'test-id', title: '한글_곡 이름', duration: 5, stems: ['test/vocals.wav'], cover: 'test/cover.jpg', settings: {gains: [1,1,1,1], muted: [false,false,false,false], speed: 1}};
 window.onLibraryViewUpdate({...empty, tracks: [track], selectedId: track.id, coverPath: 'https://appassets.androidplatform.net/local-library/test/cover.jpg'});
 assert.equal(element('title').textContent, track.title);
 assert.equal(element('track-count').textContent, '1');
+// Match a native range input: assigning a value before increasing max clamps it permanently.
+let seekValue = '0'; element('seek').max = '1';
+Object.defineProperty(element('seek'), 'value', {get: () => seekValue, set: value => {seekValue = String(Math.min(Number(element('seek').max), Math.max(0, Number(value))));}});
+window.onPlaybackStateChange({ready:true, playing:true, duration:5, position:4});
+assert.equal(element('seek').value, '4', 'duration must be set before position');
+const seekCount = seeks.length;
+element('seek').events.touchstart();
+window.onPlaybackStateChange({ready:true, playing:true, duration:5, position:2});
+assert.equal(element('seek').value, '4', 'native polling must not overwrite a drag');
+for (const fn of windowEvents.pointercancel) fn();
+window.onPlaybackStateChange({ready:true, playing:true, duration:5, position:3});
+assert.equal(element('seek').value, '3', 'cancelled touch must release the timeline');
+assert.equal(seeks.length, seekCount, 'cancelling a gesture must not seek');
+element('seek').events.mousedown();
+for (const fn of windowEvents.pointerup) fn();
+window.onPlaybackStateChange({ready:true, playing:true, duration:5, position:2});
+assert.equal(element('seek').value, '2', 'unchanged click must release the timeline');
 assert.equal(element('convert-flac').hidden, false);
 assert.equal(element('cover').children[0].src, 'https://appassets.androidplatform.net/local-library/test/cover.jpg');
 const card = element('mixer').children[0];
@@ -146,7 +165,44 @@ assert.equal(element('convert-flac').disabled, true);
 window.onJobProgress({active: false, stage: 'complete', detail: '다운로드 2초 · 분리 처리 8초 · 전체 10초'});
 assert.equal(element('job-panel').hidden, false);
 assert.equal(element('job-title').textContent, '작업 완료');
-assert.equal(element('job-detail').textContent, '다운로드 2초 · 분리 처리 8초 · 전체 10초');
+assert.equal(element('job-detail').textContent, '작업이 완료되었습니다.');
+// Repeat native snapshots must not restart or resurrect an expired error.
+window.onJobProgress({active:false, stage:'error', detail:'첫 오류'});
+const firstJobTimerID = timerId;
+assert.equal(timerDelays.get(firstJobTimerID), 10000);
+window.onJobProgress({active:false, stage:'error', detail:'첫 오류'});
+assert.equal(timerId, firstJobTimerID);
+timers.get(firstJobTimerID)();
+assert.equal(element('job-panel').hidden, true);
+window.onJobProgress({active:false, stage:'error', detail:'첫 오류'});
+assert.equal(element('job-panel').hidden, true);
+window.onJobProgress({active:false, stage:'error', detail:'새 오류'});
+assert.equal(element('job-panel').hidden, false);
+const nextJobTimer = timerId;
+window.onJobProgress({active:true, stage:'inferencing', detail:'SCNet CPU 44100Hz rr2', progress:0.5});
+assert.equal(timers.has(nextJobTimer), false, 'a new job cancels the old error timer');
+assert.equal(element('job-panel').hidden, false);
+assert.equal(element('job-title').textContent, '음원 분리 중');
+assert.equal(element('job-detail').hidden, true);
+window.onJobProgress({active:true, stage:'downloading', detail:'technical host 44100Hz'});
+assert.equal(element('job-title').textContent, '유튜브 음원 다운로드 중');
+window.onJobProgress({active:true, stage:'loading', detail:'모델 준비 · 화면을 유지해 주세요.'});
+assert.equal(element('job-detail').textContent, '화면을 유지해 주세요.');
+window.onPlaybackStateChange({ready:false, error:'지속 재생 오류'});
+const playbackErrorTimerID = timerId;
+assert.equal(timerDelays.get(playbackErrorTimerID), 10000);
+window.onPlaybackStateChange({ready:false, error:'지속 재생 오류'});
+assert.equal(timerId, playbackErrorTimerID);
+timers.get(playbackErrorTimerID)();
+assert.doesNotMatch(element('subtitle').textContent, /지속 재생 오류/);
+window.onPlaybackStateChange({ready:false, error:'지속 재생 오류'});
+assert.doesNotMatch(element('subtitle').textContent, /지속 재생 오류/);
+window.onPlaybackStateChange({ready:false, error:'다른 오류'});
+assert.equal(element('subtitle').textContent, '다른 오류');
+const lastErrorTimer = timerId;
+window.onPlaybackStateChange({ready:true, duration:5});
+assert.equal(timers.has(lastErrorTimer), false);
+
 element('convert-flac').events.click();
 assert.deepEqual(calls.pop(), ['convert', track.id]);
 window.onLibraryViewUpdate({...empty, tracks: [{...track, id: 'next', settings: {...track.settings, gains: [1.5, 1, 1, 1]}}], selectedId: 'next'});

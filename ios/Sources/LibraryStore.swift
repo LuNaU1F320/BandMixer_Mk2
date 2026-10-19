@@ -65,6 +65,7 @@ struct AppFailure: LocalizedError {
 final class LibraryStore {
     let root: URL
     let pending: URL
+    let downloads: URL
     private(set) var snapshot: LibrarySnapshot
     private let file: URL
     private(set) var recoveredInterruptedJob = false
@@ -73,6 +74,7 @@ final class LibraryStore {
         self.root = try root ?? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
             appropriateFor: nil, create: true).appendingPathComponent("BandMixer/library", isDirectory: true)
         pending = self.root.appendingPathComponent(".pending", isDirectory: true)
+        downloads = self.root.appendingPathComponent(".downloads", isDirectory: true)
         file = self.root.appendingPathComponent("library.json")
         try FileManager.default.createDirectory(at: pending, withIntermediateDirectories: true)
         try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: self.root.path)
