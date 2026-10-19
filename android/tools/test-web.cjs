@@ -27,6 +27,7 @@ const empty = {tracks: [], selectedId: null, job: {}, masterVolume: 1};
 const calls = [];
 const previews = [];
 const loopCalls = [];
+const trackSelections = [];
 const seeks = [];
 const documentEvents = {};
 const windowEvents = {};
@@ -34,7 +35,7 @@ const timers = new Map();
 const timerDelays = new Map();
 let timerId = 0;
 const window = {addEventListener(type, fn) {(windowEvents[type] ??= []).push(fn);}, removeEventListener(type, fn) {windowEvents[type] = (windowEvents[type] || []).filter(item => item !== fn);}, AndroidBridge: {
-  getLibraryView: () => JSON.stringify(empty), setSettings: (...args) => calls.push(args),
+  getLibraryView: () => JSON.stringify(empty), selectTrack: id => trackSelections.push(id), setSettings: (...args) => calls.push(args),
   previewStemGain: (...args) => previews.push(args),
   setLoopRange: (...args) => loopCalls.push(args), seek: seconds => seeks.push(seconds),
   convertTrackToFlac: id => calls.push(['convert', id]), renameTrack() {}
@@ -49,6 +50,8 @@ const track = {id: 'test-id', title: '한글_곡 이름', duration: 5, stems: ['
 window.onLibraryViewUpdate({...empty, tracks: [track], selectedId: track.id, coverPath: 'https://appassets.androidplatform.net/local-library/test/cover.jpg'});
 assert.equal(element('title').textContent, track.title);
 assert.equal(element('track-count').textContent, '1');
+element('tracks').children[0].events.click();
+assert.deepEqual(trackSelections, [track.id], 'one library click sends exactly one selectTrack command');
 // Match a native range input: assigning a value before increasing max clamps it permanently.
 let seekValue = '0'; element('seek').max = '1';
 Object.defineProperty(element('seek'), 'value', {get: () => seekValue, set: value => {seekValue = String(Math.min(Number(element('seek').max), Math.max(0, Number(value))));}});

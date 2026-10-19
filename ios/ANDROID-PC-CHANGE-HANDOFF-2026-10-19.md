@@ -84,3 +84,9 @@ Android Kotlin 경로 기준: `android/app/src/main/java/app/bandmixer/mk2/`.
 앞선 재생/다운로드 검증 내역과 제한은 `ios/ISSUES-2026-10-19.md`에 있다. Windows 네이티브/DSP 검사 결과를 실제 iOS 소리·백그라운드 성공 증거로 확대하지 않는다.
 
 남은 수동 검사: 새 IPA로 iPhone/iPad의 실제 재생 위치·전체/A-B 반복·좁은 화면/회전·제목 스크롤·오류 만료 확인, 백그라운드 실패 후 동일 링크 캐시 재사용 확인. Android APK·PC 빌드/실행은 이번 요청에서 하지 않았다. GitHub Actions·커밋·push·새 IPA 생성도 하지 않았다.
+
+## 후속: 라이브러리 두 번 탭 경로 수정
+
+- 공유 `app.css`의 `.track:hover`와 행 hover 시 삭제 버튼 노출 효과는 마우스/정밀 포인터 전용 미디어 쿼리로 제한한다. 터치에서는 삭제 버튼을 처음부터 비선택 25%/선택 40%로 표시한다. iOS의 hover 콘텐츠 노출이 첫 탭을 소모하는 경로를 피하기 위한 변경이다.
+- Android 공유 웹에도 적용된다. PC에 옮길 때는 마우스 hover/키보드 focus-visible을 유지한다. pointerdown에서 곡을 선택하는 방식은 스크롤 중 오선택을 만들 수 있으므로 추가하지 않았다.
+- 자동 클릭 명령 검사·브라우저 한 번 클릭 선택은 확인했으며, iOS 실제 터치 확인은 별도다.
