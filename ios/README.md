@@ -7,7 +7,7 @@ Swift·WKWebView와 C++ 오디오 코어를 사용하는 iPhone·iPad 공용 앱
 | iPhone XS · iOS 18 | 전경 처리, 자동 잠금 방지, 실제 백그라운드 진입 시 취소 | 백그라운드 재생 |
 | iPad Air 3 · iPadOS 26.7 | `BGContinuedProcessingTask` CPU 처리, 시스템 거절 시 전경 전환 | 백그라운드 재생 |
 
-**Actions 실행 [39175192680](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39175192680)에서 iOS 18·26 시뮬레이터 검사와 서명 없는 기기용 Archive를 통과했습니다.** 각 OS에서 웹/브리지, 실제 SCNet·FLAC·Android 기준 비교, 라이브러리 복구, 설정과 URL 검사를 통과했습니다. 이 실행은 유튜브 네트워크 검사를 명시적으로 생략했으며, 앞선 실행에서 유튜브 로컬 추출은 실패했습니다. Apple 서명·TestFlight 설치·두 기기의 청취 및 백그라운드 동작은 미검증입니다. 상세 결과는 [VALIDATION.md](VALIDATION.md)에 기록합니다.
+**아이콘을 적용한 0.1.1 (2)는 Actions 실행 [39185740468](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39185740468)에서 iOS 18·26 시뮬레이터 검사와 서명 없는 기기용 Archive를 통과했습니다.** 각 OS에서 웹/브리지, 실제 SCNet·FLAC·Android 기준 비교, 라이브러리 복구, 설정과 URL 검사를 통과했습니다. 이 실행은 유튜브 네트워크 검사를 명시적으로 생략했습니다. 별도 GitHub 검사에서는 YouTube가 봇 확인을 요구해 거절했으나, 사용자는 기존 버전에서도 기기의 유튜브 처리가 동작한다고 확인했습니다. 사용자 확인과 자동 검사 결과를 구분합니다. Apple 배포 서명·TestFlight 및 두 기기의 백그라운드 상세 검사는 미검증입니다. 상세 결과는 [VALIDATION.md](VALIDATION.md)에 기록합니다.
 
 ## 구현 내용과 제한
 
@@ -33,7 +33,21 @@ Swift·WKWebView와 C++ 오디오 코어를 사용하는 iPhone·iPad 공용 앱
 
 로그와 `.xcresult`, 잠금 파일, Archive는 3일간 Actions artifact로 보존합니다. 시뮬레이터 성공은 실제 A12 기기의 성능·백그라운드 정책을 보증하지 않습니다.
 
-## Apple 서명과 TestFlight 설정
+## 무료 계정으로 개인 기기에 설치
+
+유료 개발자 가입 없이 현재 Archive를 IPA로 묶고 Windows의 [iLoader](https://iloader.app/)에서 본인의 무료 Apple 계정으로 서명·설치할 수 있습니다. iTunes의 기기 연결 지원이 필요하며, 기기를 USB로 연결하고 신뢰한 뒤 `Import IPA`에서 설치 파일을 선택합니다. 계정 로그인과 2단계 인증은 프로그램에서 직접 진행합니다. 설치 후 기기의 개발자 모드 및 개발자 신뢰 설정을 확인합니다. 무료 서명은 7일마다 갱신해야 합니다.
+
+Actions artifact를 내려받은 뒤 Windows에서 포장하는 예 (`actions-current`는 실제 내려받은 artifact 폴더로 바꿉니다):
+
+```powershell
+.venv/Scripts/python.exe ios/scripts/package-unsigned.py ios/build/actions-current/build/BandMixer-unsigned.xcarchive ios/build/free-device-test/BandMixer-0.1.1-test-unsigned.ipa
+```
+
+포장 도구는 기존 출력 파일을 덮어쓰지 않으며, 기기용 Archive 여부·ZIP CRC·모델 해시·실행 권한을 검사합니다. 원본 Archive를 수정하지 않습니다. 만들어진 IPA는 개인 계정으로 다시 서명해야 설치할 수 있습니다.
+
+2026-10-19에 이 PC의 AltServer 1.8.0.0과 기존 iCloud에서 Apple 인증 오류가 보고되어 iLoader 대안을 안내했고, 이후 사용자가 "테스트는 되었음"이라고 보고했습니다. 세부 기기·검사 항목은 확인되지 않았습니다. 무료 설치 성공을 백그라운드 분리나 유튜브 성공으로 간주하지 않습니다.
+
+## Apple 서명과 TestFlight 설정 (선택)
 
 Apple Developer Program 유료 가입과 App Store Connect 접근 권한이 필요합니다. 가입·약관 동의·키 발급은 계정 소유자가 수행합니다. 비밀 키를 채팅이나 Git에 붙이지 않습니다.
 
