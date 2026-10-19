@@ -27,7 +27,7 @@ enum CoverArtwork {
         context.setFillColor(CGColor(gray: 1, alpha: 1)); context.fill(rect); context.draw(image, in: rect)
         let output = NSMutableData()
         guard let opaque = context.makeImage(),
-              let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else {
+              let destination = CGImageDestinationCreateWithData(output as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil) else {
             throw AppFailure("커버 이미지를 만들 수 없습니다.")
         }
         CGImageDestinationAddImage(destination, opaque, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
