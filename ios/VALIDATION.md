@@ -83,3 +83,13 @@ Windows 샌드박스에서는 Git Bash의 프로세스 시작과 CMake/MSVC 디�
 - ZIP CRC·모델 SHA·Mach-O 실행 권한 검사 통과. Info.plist의 0.1.3/4·iPhoneOS·최소 iOS 18.0·device family [1,2]·아이콘 확인. 번들의 JS/공유 CSS/iOS 레이아웃이 CRLF 정규화 후 현재 소스와 일치하며 레이아웃 링크가 포함됨을 확인했다.
 - 기존 IPA는 보존했다. iLoader에서 기존과 같은 계정으로 재서명/덮어 설치한다. 앱 삭제는 필요하지 않다.
 - 재생 바 정지/출력 위치 보정·전체 반복 전환·A/B 핀 간격·세로/가로 배치·제목 스크롤·작업 단계/오류 만료·다운로드 보존을 포함한다. 실제 iPhone/iPad에서 소리와 재생 바가 맞는지, 백그라운드 분리 실패 후 같은 링크 재시도가 다운로드 없이 실행되는지는 미검증이다. 빌드 성공을 해당 동작의 실기기 성공으로 기록하지 않는다.
+
+## 0.1.4 (5) — 선택 곡 삭제 버튼 및 터치 hover 수정
+
+- 사용자 보고: 0.1.3에서 곡 선택에 두 번 탭 필요. 이후 삭제 버튼은 선택 곡에만 노출하도록 사용자가 명시했다.
+- 처음 시작한 [39236260721](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39236260721)은 비선택 삭제 버튼도 보이는 안이므로 취소 요청했고 결과물을 배포하지 않았다.
+- 최종 실행 [39236449384](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39236449384), 소스 `7603e14`: build job 2분 47초 성공. 설치 전용 옵션으로 웹·브리지·네이티브 DSP 검사 및 Archive 성공, 시뮬레이터/유튜브 네트워크/TestFlight 생략.
+- `ios-build-20-1` 다운로드 후 package-unsigned.py로 `ios/build/free-device-test/BandMixer-0.1.4-test-unsigned.ipa` 생성. 51,290,952 bytes, SHA-256 `2df3dd00a952a9ea400bc7d41b8ba8b7d0d57ea0958d76edcd6dc454b7a51e2b`.
+- ZIP CRC·모델 해시·실행 권한 검사 통과. 0.1.4/5 및 iPhone/iPad family 확인. 번들 JS/CSS가 현재 소스와 줄바꿈 정규화 후 일치하고, 선택 곡만 삭제 버튼을 노출하는 코드와 hover 미디어 조건이 포함됨을 확인했다.
+- 단일 클릭의 selectTrack 명령 1회 전달·선택 곡/비선택 곡의 hidden 상태 자동 검사 통과. 프리뷰에서 한 번 클릭해 다른 곡의 제목/선택/삭제 버튼 표시가 바뀜을 확인했다.
+- iOS 손가락 첫 탭 선택·스크롤 중 오선택 없음·삭제 확인 취소·마우스/트랙패드 사용은 실기기 미검증이다. 원인 후보를 실제 iOS 이벤트 추적으로 확정한 것은 아니다.
