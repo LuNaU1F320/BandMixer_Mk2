@@ -148,7 +148,7 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(CGImageSourceGetType(source) as String?, UTType.jpeg.identifier)
         let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
         XCTAssertEqual(image.width, 1024); XCTAssertEqual(image.height, 512)
-        XCTAssertEqual(image.alphaInfo, .none)
+        XCTAssertTrue([CGImageAlphaInfo.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo))
         XCTAssertThrowsError(try CoverArtwork.jpeg(data: Data("invalid image".utf8)))
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
         defer { try? FileManager.default.removeItem(at: file) }
