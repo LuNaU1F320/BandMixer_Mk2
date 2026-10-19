@@ -122,10 +122,18 @@ final class AppTests: XCTestCase {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let token = try JobCancellation()
-        let result = try await YouTubeDownload.download("https://www.youtube.com/watch?v=jNQXAC9IVRw", directory: directory, token: token) { _, _, _ in }
-        XCTAssertFalse(result.1.isEmpty)
-        let pcm = directory.appendingPathComponent("decoded.pcm")
-        let frames = try await Task.detached { try AudioFiles.decode(result.0, to: pcm, token: token) }.value
-        XCTAssertGreaterThan(frames, 0)
+        let store = try LibraryStore(root: directory.appendingPathComponent("library"))
+        let id = UUID().uuidString
+        let staging = store.pending.appendingPathComponent(id)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        let result = try await Task.detached {
+            try await SeparationWorker.run(source: .youtube("https://www.youtube.com/watch?v=jNQXAC9IVRw"), staging: staging, token: token) { _, _, _ in }
+        }.value
+        XCTAssertFalse(result.0.isEmpty)
+        XCTAssertGreaterThan(result.1, 0)
+        try store.register(id: id, title: result.0, duration: Double(result.1) / 44100, staging: staging)
+        let track = try XCTUnwrap(store.snapshot.tracks.first)
+        XCTAssertEqual(track.stems.count, 4)
+        for stem in track.stems { try AudioFiles.validateFlac(store.resolve(stem), frames: result.1) }
     }
 }

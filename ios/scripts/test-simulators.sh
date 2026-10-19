@@ -2,6 +2,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 failed=0
+if [[ "${BANDMIXER_YOUTUBE_SMOKE:-0}" == 1 ]]; then
+  if ! python3 ios/scripts/probe-youtube.py; then
+    echo "Public player probe failed; the iOS integration test remains authoritative."
+  fi
+fi
 for version in 18 26; do
   destination=$(xcrun simctl list devices available --json | python3 -c '
 import json,sys
