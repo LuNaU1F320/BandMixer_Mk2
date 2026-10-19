@@ -2,6 +2,10 @@ name: iOS app build and TestFlight
 on:
   workflow_dispatch:
     inputs:
+      build_only:
+        description: Build an installable device Archive without simulator tests
+        type: boolean
+        default: false
       upload_testflight:
         description: Sign and upload to TestFlight (requires Apple secrets)
         type: boolean
@@ -54,6 +58,7 @@ jobs:
           ios/build/native-tests/native-tests android/app/src/test/resources/scnet/input.pcm ios/build/native-tests/results
           python3 ios/scripts/verify_dsp.py ios/build/native-tests/results
       - name: Simulator tests for iOS 18 and 26
+        if: ${{ !inputs.build_only }}
         env:
           BANDMIXER_YOUTUBE_SMOKE: ${{ inputs.youtube_smoke && '1' || '0' }}
         run: bash ios/scripts/test-simulators.sh
