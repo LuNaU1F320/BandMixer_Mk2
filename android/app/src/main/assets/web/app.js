@@ -971,6 +971,7 @@
 
           const delBtn = document.createElement('button');
           delBtn.className = 'track-delete-btn';
+          delBtn.hidden = t.id !== view.selectedId;
           delBtn.type = 'button';
           delBtn.innerHTML = getControlIconSvg('close');
           delBtn.setAttribute('aria-label', '곡 삭제');

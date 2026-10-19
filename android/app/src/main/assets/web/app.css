@@ -638,7 +638,7 @@ main#layout {
 .track.selected .track-delete-btn { opacity: 0.4; }
 .track-delete-btn:focus-visible { opacity: 0.7; }
 @media (hover: hover) and (pointer: fine) {
-  .track:hover .track-delete-btn { opacity: 0.7; }
+  .track.selected:hover .track-delete-btn { opacity: 0.7; }
   .track .track-delete-btn:hover {
     opacity: 1;
     background: #ffe5e7;
@@ -647,7 +647,7 @@ main#layout {
   }
 }
 @media (hover: none), (pointer: coarse) {
-  .track-delete-btn { opacity: 0.25; transition: none; }
+  .track-delete-btn { transition: none; }
   .track.selected .track-delete-btn { opacity: 0.4; }
 }
 

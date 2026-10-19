@@ -211,4 +211,7 @@ assert.deepEqual(calls.pop(), ['convert', track.id]);
 window.onLibraryViewUpdate({...empty, tracks: [{...track, id: 'next', settings: {...track.settings, gains: [1.5, 1, 1, 1]}}], selectedId: 'next'});
 assert.equal(element('mixer').children[0].children[1].children[0].children[1].value, '1', 'legacy gain is capped at 100%');
 assert.equal(element('ab-marker-a').hidden, true, 'changing tracks clears markers');
+window.onLibraryViewUpdate({...empty, tracks: [track, {...track, id:'other'}], selectedId:'other'});
+assert.equal(element('tracks').children[0].children[2].hidden, true, 'unselected track delete must be hidden');
+assert.equal(element('tracks').children[1].children[2].hidden, false, 'only selected track exposes delete');
 console.log('PASS: handle-only horizontal volume / 0-100% geometry / scroll cancellation, A-B controls/markers/native bridge, live gains, selection/editing, library/playback/job/FLAC regressions');
