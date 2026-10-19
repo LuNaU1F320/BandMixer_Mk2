@@ -39,4 +39,11 @@ with zipfile.ZipFile(args.output) as archive:
     contract = json.loads(archive.read(prefix + "models/model.json"))
     assert hashlib.sha256(archive.read(prefix + "models/" + contract["file"])).hexdigest() == contract["sha256"]
     assert ((archive.getinfo(prefix + info["CFBundleExecutable"]).external_attr >> 16) & 0o777) == 0o755
+# New builds carry their source patch notes; older Archives remain packageable.
+notes_path = args.output.with_suffix(".md")
+with zipfile.ZipFile(args.output) as archive:
+    bundled_notes = prefix + "web/patch-notes.md"
+    if bundled_notes in archive.namelist():
+        with notes_path.open("xb") as notes_file:
+            notes_file.write(archive.read(bundled_notes))
 print(json.dumps({"ipa": str(args.output.resolve()), "version": info["CFBundleShortVersionString"], "build": info["CFBundleVersion"], "bytes": args.output.stat().st_size, "sha256": hashlib.sha256(args.output.read_bytes()).hexdigest(), "signing": "unsigned; local account re-signing required"}))

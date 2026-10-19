@@ -14,6 +14,35 @@
     if (callback === 'onLibraryViewUpdate') library = payload;
     if (['onLibraryViewUpdate', 'onPlaybackStateChange', 'onJobProgress'].includes(callback)) window[callback]?.(payload);
   };
+  // Retain device-width normally. After a resume mismatch, follow actual WKWebView
+  // bounds (including split view) until this document is replaced.
+  let followsNativeViewport = false;
+  let viewportRepairFrame = null;
+  window.__bandmixerSyncViewport = width => {
+    if (!Number.isFinite(width) || width <= 0) return false;
+    const viewport = document.querySelector('meta[name="viewport"]');
+    if (!viewport) return false;
+    width = Math.round(width);
+    if (viewportRepairFrame !== null) { window.cancelAnimationFrame(viewportRepairFrame); viewportRepairFrame = null; }
+    const mismatch = Math.abs(window.innerWidth - width) > 2 ||
+      Math.abs(document.documentElement.clientWidth - width) > 2;
+    if (!mismatch && !followsNativeViewport) return false;
+    followsNativeViewport = true;
+    const content = `width=${width}, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover`;
+    if (viewport.getAttribute('content') === content) {
+      if (!mismatch) return false;
+      // The same orientation may fail again on a later resume. Force a fresh
+      // viewport transition instead of assigning an unchanged attribute.
+      viewport.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover');
+      viewportRepairFrame = window.requestAnimationFrame(() => {
+        viewportRepairFrame = null;
+        viewport.setAttribute('content', content);
+      });
+      return true;
+    }
+    viewport.setAttribute('content', content);
+    return true;
+  };
   document.addEventListener('DOMContentLoaded', () => {
     const style = document.createElement('style');
     style.textContent = 'html,body{overscroll-behavior:none}body{-webkit-touch-callout:none}input,textarea{-webkit-touch-callout:default}';

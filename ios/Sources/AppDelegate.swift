@@ -30,5 +30,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         self.window = window; window.makeKeyAndVisible()
     }
     func sceneDidEnterBackground(_ scene: UIScene) { (UIApplication.shared.delegate as? AppDelegate)?.model?.jobs.didEnterBackground() }
-    func sceneDidBecomeActive(_ scene: UIScene) { (UIApplication.shared.delegate as? AppDelegate)?.model?.pageReady() }
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        (window?.rootViewController as? WebController)?.refreshViewportAfterActivation()
+        (UIApplication.shared.delegate as? AppDelegate)?.model?.pageReady()
+    }
 }

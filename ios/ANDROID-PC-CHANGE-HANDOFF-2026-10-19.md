@@ -90,3 +90,10 @@ Android Kotlin 경로 기준: `android/app/src/main/java/app/bandmixer/mk2/`.
 - 공유 `app.css`의 `.track:hover`와 행 hover 시 삭제 버튼 노출 효과는 마우스/정밀 포인터 전용 미디어 쿼리로 제한한다. 삭제 버튼은 선택한 곡만 40%로 표시하고, 비선택 곡은 hidden 처리한다. 비선택 곡은 보이지도 클릭/키보드 접근되지도 않아야 한다. iOS의 hover 콘텐츠 노출이 첫 탭을 소모하는 경로를 피하기 위한 변경이다.
 - Android 공유 웹에도 적용된다. PC에 옮길 때는 마우스 hover/키보드 focus-visible을 유지한다. pointerdown에서 곡을 선택하는 방식은 스크롤 중 오선택을 만들 수 있으므로 추가하지 않았다.
 - 자동 클릭 명령 검사·브라우저 한 번 클릭 선택은 확인했으며, iOS 실제 터치 확인은 별도다.
+
+## 후속: iPad 복귀 후 가로 너비 복구
+
+- iOS 전용 `WebController.swift`/`AppDelegate.swift`/`Resources/Bridge.js`에서 네이티브 앱 영역과 웹 viewport가 불일치할 때 복구하는 경로를 추가했다. 정상 화면은 변경하지 않고, 복귀/크기 변경에 반응하며 페이지를 다시 로드하지 않는다. 현재 앱 영역 너비를 사용하므로 분할 화면도 고려한다.
+- `Resources/Layout.css`의 루트 크기는 부모 100%로 통일했다. 가로 breakpoint에서 라이브러리 너비와 음수 마진이 서로 다른 속도로 변하는 전환은 제거했다. 프리뷰의 회전 직후 x=-9px 현상은 x=0으로 바뀌었다.
+- 이 WKWebView/UIScene 코드는 Android·PC에 그대로 이식하지 않는다. 해당 플랫폼에 같은 너비 불일치가 재현될 때 각 창/웹뷰 크기 변경 경로를 먼저 확인한다. 현재 수정에서는 Android·PC 소스를 변경하지 않았다.
+- 브리지 모형 검사와 CSS 프리뷰는 통과했다. iPad 실제 복귀와 Swift 컴파일/설치 빌드는 아직 미실행이다. 이 소스 변경이 기존 0.1.4 IPA에 포함되었다고 안내하지 않는다.

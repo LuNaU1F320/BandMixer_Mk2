@@ -6,9 +6,17 @@ import shutil
 import subprocess
 import sys
 import os
+import re
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 IOS = ROOT / "ios"
+project = (IOS / "project.yml").read_text(encoding="utf-8")
+version = re.search(r"MARKETING_VERSION:\s*(\S+)", project).group(1)
+build = re.search(r"CURRENT_PROJECT_VERSION:\s*(\d+)", project).group(1)
+patch_notes = (IOS / "PATCH_NOTES.md").read_text(encoding="utf-8")
+release_heading = f"## {version} ({build}) — "
+if sum(line.startswith(release_heading) for line in patch_notes.splitlines()) != 1:
+    raise SystemExit(f"Add exactly one patch notes section: {release_heading}")
 assets = ROOT / "android/app/src/main/assets"
 model = json.loads((assets / "models/model.json").read_text())
 binary = assets / "models" / model["file"]
@@ -19,6 +27,7 @@ resources.mkdir(parents=True, exist_ok=True)
 for name in ("web", "models", "licenses"):
     if (assets / name).exists():
         shutil.copytree(assets / name, resources / name, dirs_exist_ok=True)
+shutil.copyfile(IOS / "PATCH_NOTES.md", resources / "web/patch-notes.md")
 # Apply the approved iOS layout after the shared stylesheet.
 shutil.copyfile(IOS / "Resources/Layout.css", resources / "web/ios-layout.css")
 web_page = resources / "web/index.html"

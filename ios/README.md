@@ -122,3 +122,7 @@ bash ios/scripts/test-simulators.sh
 - 강제 종료 후 다시 실행해 이전 완료 곡이 보존되고 미완료 작업 정리·재시도 안내가 나타나는지 확인.
 
 공식 근거: [Apple 백그라운드 처리](https://developer.apple.com/documentation/backgroundtasks/performing-long-running-tasks-on-ios-and-ipados), [GitHub 서명](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications), [ONNX iOS](https://onnxruntime.ai/docs/build/ios.html), [YouTubeKit](https://github.com/alexeichhorn/YouTubeKit), [libFLAC 라이선스](https://www.xiph.org/flac/license.html).
+
+## 버전별 패치 노트
+
+변경 이력 원본은 [PATCH_NOTES.md](PATCH_NOTES.md)입니다. 버전/빌드 번호를 올릴 때 해당 항목을 먼저 작성합니다. `prepare.py`가 현재 항목의 존재/중복을 검사하고 앱 리소스로 복사합니다. `package-unsigned.py`는 이를 IPA와 같은 이름의 `.md`로 함께 내보냅니다. 빌드 완료 후 성공 실행·IPA 해시와 실제 검사 범위를 노트/VALIDATION에 갱신합니다. 실패·취소 및 실기기 미검증 항목은 별도로 기록합니다.

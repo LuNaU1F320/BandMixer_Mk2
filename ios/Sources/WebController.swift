@@ -44,6 +44,8 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
     private var picking = false
     private var pageReady = false
     private var coverTrackID: String?
+    private var viewportSize = CGSize.zero
+    private var viewportRefresh: Task<Void, Never>?
     init(model: AppModel) { self.model = model; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
     override func viewDidLoad() {
@@ -69,10 +71,42 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
             web.load(URLRequest(url: URL(string: "bandmixer://app/web/index.html")!))
         } catch { let label = UILabel(); label.text = error.localizedDescription; label.numberOfLines = 0; view = label }
     }
+    deinit { viewportRefresh?.cancel() }
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard let web, web.bounds.size != viewportSize else { return }
+        viewportSize = web.bounds.size
+        refreshViewportAfterActivation()
+    }
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        refreshViewportAfterActivation()
+    }
+    func refreshViewportAfterActivation() {
+        viewportRefresh?.cancel()
+        guard pageReady else { return }
+        viewportRefresh = Task { @MainActor [weak self] in
+            await Task.yield()
+            guard !Task.isCancelled, let self else { return }
+            self.view.layoutIfNeeded()
+            self.syncViewportWidth()
+            // UIKit/WebKit may finish a resumed scene's geometry on different turns.
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            guard !Task.isCancelled else { return }
+            self.view.layoutIfNeeded()
+            self.syncViewportWidth()
+        }
+    }
+    private func syncViewportWidth() {
+        guard pageReady, UIApplication.shared.applicationState != .background,
+              let web, web.bounds.width > 0 else { return }
+        let width = Int(web.bounds.width.rounded())
+        web.evaluateJavaScript("window.__bandmixerSyncViewport?.(\(width));", completionHandler: nil)
+    }
     func receive(_ message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.protocol == "bandmixer", message.frameInfo.securityOrigin.host == "app",
               let body = message.body as? [String: Any], let command = body["command"] as? String, let args = body["args"] as? [Any] else { return }
-        if command == "ready" { pageReady = true }
+        if command == "ready" { pageReady = true; refreshViewportAfterActivation() }
         model.command(command, args: args, pick: { [weak self] in self?.pick() },
             pickCover: { [weak self] id in self?.pickCover(id) })
     }
