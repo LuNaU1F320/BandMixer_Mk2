@@ -37,6 +37,10 @@ enum YouTubeDownload {
                 let transfer = ResumableAudioTransfer(url: stream.url, destination: destination, token: token, progress: progress)
                 try await withTaskCancellationHandler { try await transfer.start() } onCancel: { transfer.cancel() }
                 try token.check()
+                if let thumbnail = metadata?.thumbnail {
+                    progress("downloading", "유튜브 커버 이미지를 준비합니다.", 0.05)
+                    try await CoverArtwork.download(thumbnail.url, directory: directory, token: token)
+                }
                 return (destination, metadata?.title.isEmpty == false ? metadata!.title : "YouTube \(id)")
             } catch {
                 try token.check(); lastError = error

@@ -19,6 +19,11 @@ resources.mkdir(parents=True, exist_ok=True)
 for name in ("web", "models", "licenses"):
     if (assets / name).exists():
         shutil.copytree(assets / name, resources / name, dirs_exist_ok=True)
+# The shared screen's library thumbnails must use the iOS local scheme.
+web_script = resources / "web/app.js"
+web_source = web_script.read_text(encoding="utf-8")
+assert web_source.count("https://appassets.androidplatform.net/local-library/") == 1
+web_script.write_text(web_source.replace("https://appassets.androidplatform.net/local-library/", "bandmixer://app/library/"), encoding="utf-8")
 fixtures = IOS / "build/fixtures"
 shutil.copytree(ROOT / "android/app/src/androidTest/assets/reference", fixtures, dirs_exist_ok=True)
 (fixtures / "smoke.json").write_text(json.dumps({"enabled": os.environ.get("BANDMIXER_YOUTUBE_SMOKE") == "1"}))

@@ -1,6 +1,7 @@
 import UIKit
 import UniformTypeIdentifiers
 import WebKit
+import PhotosUI
 
 @MainActor
 private final class WeakWebBridge: NSObject, WKScriptMessageHandler {
@@ -37,11 +38,12 @@ private final class LocalAssets: NSObject, WKURLSchemeHandler {
 }
 
 @MainActor
-final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate, UIDocumentPickerDelegate {
+final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate, UIDocumentPickerDelegate, PHPickerViewControllerDelegate {
     let model: AppModel
     private var web: WKWebView!
     private var picking = false
     private var pageReady = false
+    private var coverTrackID: String?
     init(model: AppModel) { self.model = model; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
     override func viewDidLoad() {
@@ -70,7 +72,8 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
         guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.protocol == "bandmixer", message.frameInfo.securityOrigin.host == "app",
               let body = message.body as? [String: Any], let command = body["command"] as? String, let args = body["args"] as? [Any] else { return }
         if command == "ready" { pageReady = true }
-        model.command(command, args: args) { [weak self] in self?.pick() }
+        model.command(command, args: args, pick: { [weak self] in self?.pick() },
+            pickCover: { [weak self] id in self?.pickCover(id) })
     }
     private func pick() {
         guard !picking, presentedViewController == nil else { return }
@@ -81,6 +84,34 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { picking = false }
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         picking = false; if let url = urls.first { model.start(.file(url)) }
+    }
+    private func pickCover(_ id: String) {
+        guard !picking, presentedViewController == nil else { return }
+        picking = true; coverTrackID = id
+        var configuration = PHPickerConfiguration()
+        configuration.filter = .images; configuration.selectionLimit = 1
+        let picker = PHPickerViewController(configuration: configuration)
+        picker.delegate = self; present(picker, animated: true)
+    }
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        let id = coverTrackID; coverTrackID = nil
+        guard let id, let provider = results.first?.itemProvider else { picking = false; return }
+        // The provider's temporary URL is valid only during this callback. Downsample before returning.
+        provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { [weak self] url, error in
+            let result: Result<Data, Error> = Result {
+                guard let url else { throw error ?? AppFailure("선택한 사진을 가져올 수 없습니다.") }
+                return try CoverArtwork.jpeg(file: url)
+            }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.picking = false
+                do {
+                    try self.model.library.setCover(id, jpeg: result.get())
+                    self.model.sendLibrary()
+                } catch { self.model.showError(error) }
+            }
+        }
     }
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let url = navigationAction.request.url

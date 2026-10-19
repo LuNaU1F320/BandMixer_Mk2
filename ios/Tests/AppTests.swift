@@ -1,6 +1,8 @@
 import XCTest
 import UIKit
 import WebKit
+import ImageIO
+import UniformTypeIdentifiers
 @testable import BandMixer
 
 @MainActor
@@ -26,6 +28,13 @@ final class AppTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(100))
         }
         XCTAssertTrue(message.contains("URL"), "JavaScript command must reach native validation and return through the callback")
+        let thumbnailURL = try await web.evaluateJavaScript("""
+            window.__bandmixerReceive('onLibraryViewUpdate', {tracks:[{id:'cover-test',title:'Cover',duration:1,stems:[],cover:'cover-test/cover.jpg',settings:{gains:[1,1,1,1],muted:[false,false,false,false],speed:1,looping:false}}],selectedId:'cover-test',coverPath:'bandmixer://app/library/cover-test/cover.jpg',masterVolume:1,job:{active:false}});
+            document.querySelector('#tracks .track-thumb img').src;
+            """) as? String
+        XCTAssertEqual(thumbnailURL, "bandmixer://app/library/cover-test/cover.jpg")
+        let coverCommand = try await web.evaluateJavaScript("typeof window.AndroidBridge.pickCover") as? String
+        XCTAssertEqual(coverCommand, "function")
         (UIApplication.shared.delegate as? AppDelegate)?.model?.sendLibrary()
         try await Task.sleep(for: .milliseconds(200))
         let image: UIImage = try await withCheckedThrowingContinuation { continuation in
@@ -107,12 +116,74 @@ final class AppTests: XCTestCase {
             XCTAssertThrowsError(try token.check())
             } catch { throw AppFailure("\(stage): \(String(reflecting: error))") }
         }.value
+        // A downloaded cover must survive staging registration alongside all four validated FLAC stems.
+        let cover = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 10)).image { context in
+            UIColor.blue.setFill(); context.fill(CGRect(x: 0, y: 0, width: 20, height: 10))
+        }
+        try CoverArtwork.jpeg(data: XCTUnwrap(cover.pngData())).write(to: root.appendingPathComponent("cover.jpg"))
+        let libraryRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: libraryRoot) }
+        let library = try LibraryStore(root: libraryRoot)
+        let id = UUID().uuidString
+        let frameCount = try AudioFiles.frames(root.appendingPathComponent("source.pcm"))
+        try library.register(id: id, title: "커버 포함", duration: Double(frameCount) / 44100, staging: root)
+        XCTAssertEqual(library.snapshot.tracks.first?.cover, "\(id)/cover.jpg")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: try library.resolve("\(id)/cover.jpg").path))
     }
     func testSettingsValidation() throws {
         var settings = TrackSettings(); settings.gains = [2, -1, 0.5, 1]; settings.speed = 9
         let clamped = try settings.validated()
         XCTAssertEqual(clamped.gains, [1, 0, 0.5, 1]); XCTAssertEqual(clamped.speed, 1.5)
         settings.gains = [1]; XCTAssertThrowsError(try settings.validated())
+    }
+    func testCoverDownsamplingAndInvalidImage() throws {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 2400, height: 1200), format: {
+            let format = UIGraphicsImageRendererFormat(); format.scale = 1; return format
+        }())
+        let original = renderer.image { context in
+            UIColor.red.setFill(); context.fill(CGRect(x: 0, y: 0, width: 2400, height: 1200))
+        }
+        let jpeg = try CoverArtwork.jpeg(data: XCTUnwrap(original.pngData()))
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(jpeg as CFData, nil))
+        XCTAssertEqual(CGImageSourceGetType(source) as String?, UTType.jpeg.identifier)
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        XCTAssertEqual(image.width, 1024); XCTAssertEqual(image.height, 512)
+        XCTAssertEqual(image.alphaInfo, .none)
+        XCTAssertThrowsError(try CoverArtwork.jpeg(data: Data("invalid image".utf8)))
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try original.pngData()!.write(to: file)
+        XCTAssertEqual(try CoverArtwork.jpeg(file: file), jpeg)
+    }
+    func testCoverReplacementPersistenceAndFailedCommitPreservesOldImage() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let id = UUID().uuidString
+        try FileManager.default.createDirectory(at: root.appendingPathComponent(id), withIntermediateDirectories: true)
+        let snapshot = LibrarySnapshot(tracks: [LibraryTrack(id: id, title: "커버 검사",
+            stems: ["vocals", "drums", "bass", "other"].map { "\(id)/\($0).flac" }, duration: 1)], selectedId: id)
+        let json = root.appendingPathComponent("library.json")
+        try JSONEncoder().encode(snapshot).write(to: json)
+        let store = try LibraryStore(root: root)
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 10, height: 10)).image { context in
+            UIColor.green.setFill(); context.fill(CGRect(x: 0, y: 0, width: 10, height: 10))
+        }
+        let image = try CoverArtwork.jpeg(data: XCTUnwrap(photo.pngData()))
+        try store.setCover(id, jpeg: image)
+        let first = try XCTUnwrap(store.snapshot.tracks.first?.cover)
+        XCTAssertEqual(try Data(contentsOf: store.resolve(first)), image)
+        XCTAssertEqual(try LibraryStore(root: root).snapshot.tracks.first?.cover, first)
+        try store.setCover(id, jpeg: image)
+        let second = try XCTUnwrap(store.snapshot.tracks.first?.cover)
+        XCTAssertNotEqual(first, second)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: try store.resolve(first).path))
+        try FileManager.default.removeItem(at: json)
+        try FileManager.default.createDirectory(at: json, withIntermediateDirectories: false)
+        XCTAssertThrowsError(try store.setCover(id, jpeg: image))
+        XCTAssertEqual(store.snapshot.tracks.first?.cover, second)
+        XCTAssertEqual(try Data(contentsOf: store.resolve(second)), image)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent(id).path).count, 1)
+        XCTAssertThrowsError(try store.setCover(UUID().uuidString, jpeg: image))
     }
     func testYouTubeNetworkSmokeWhenRequested() async throws {
         let fixture = Bundle(for: Self.self).resourceURL!.appendingPathComponent("fixtures/smoke.json")

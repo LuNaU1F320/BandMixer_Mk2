@@ -85,6 +85,7 @@ final class LibraryStore {
             }
             _ = try track.settings.validated()
             for path in track.stems { _ = try resolve(path) }
+            if let cover = track.cover { _ = try resolve(cover) }
         }
         let fm = FileManager.default
         for item in try fm.contentsOfDirectory(at: pending, includingPropertiesForKeys: nil) {
@@ -121,6 +122,17 @@ final class LibraryStore {
         guard volume.isFinite else { throw AppFailure("볼륨이 올바르지 않습니다.") }
         var next = snapshot; next.masterVolume = min(1, max(0, volume)); try commit(next)
     }
+    func setCover(_ id: String, jpeg: Data) throws {
+        guard snapshot.tracks.contains(where: { $0.id == id }) else { throw AppFailure("곡을 찾을 수 없습니다.") }
+        let old = snapshot.tracks.first(where: { $0.id == id })?.cover
+        // A new filename avoids stale WebView caches and preserves the old image if JSON commit fails.
+        let relative = "\(id)/cover-\(UUID().uuidString).jpg"
+        let destination = try resolve(relative)
+        try jpeg.write(to: destination, options: .atomic)
+        do { try edit(id) { $0.cover = relative } }
+        catch { try? FileManager.default.removeItem(at: destination); throw error }
+        if let old, old.hasPrefix(id + "/") { try? FileManager.default.removeItem(at: resolve(old)) }
+    }
     func register(id: String, title: String, duration: Double, staging: URL) throws {
         guard UUID(uuidString: id) != nil, !snapshot.tracks.contains(where: { $0.id == id }), duration > 0 else { throw AppFailure("곡 등록 정보가 올바르지 않습니다.") }
         let destination = try resolve(id)
@@ -129,7 +141,8 @@ final class LibraryStore {
         try FileManager.default.moveItem(at: staging, to: destination)
         do {
             var next = snapshot
-            next.tracks.append(LibraryTrack(id: id, title: title, stems: names.map { "\(id)/\($0)" }, duration: duration))
+            let cover = FileManager.default.fileExists(atPath: destination.appendingPathComponent("cover.jpg").path) ? "\(id)/cover.jpg" : nil
+            next.tracks.append(LibraryTrack(id: id, title: title, stems: names.map { "\(id)/\($0)" }, cover: cover, duration: duration))
             next.selectedId = id
             try commit(next)
         } catch { try? FileManager.default.removeItem(at: destination); throw error }

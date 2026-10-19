@@ -6,7 +6,7 @@
   const bridge = {getLibraryView: () => JSON.stringify(library)};
   for (const command of ['selectTrack', 'play', 'pause', 'seek', 'setLoopRange', 'pickAndSeparateAudio',
     'startYoutubeSeparation', 'convertTrackToFlac', 'cancelSeparation', 'previewStemGain',
-    'setSettings', 'setMasterVolume', 'renameTrack', 'updateFourthLabel', 'deleteTrack']) {
+    'setSettings', 'setMasterVolume', 'renameTrack', 'updateFourthLabel', 'deleteTrack', 'pickCover']) {
     bridge[command] = (...args) => send(command, args);
   }
   Object.defineProperty(window, 'AndroidBridge', {value: Object.freeze(bridge), writable: false});
@@ -18,6 +18,9 @@
     const style = document.createElement('style');
     style.textContent = 'html,body{overscroll-behavior:none}body{-webkit-touch-callout:none}input,textarea{-webkit-touch-callout:default}';
     document.head.appendChild(style);
+    document.getElementById('cover')?.addEventListener('click', () => {
+      if (library.selectedId) bridge.pickCover(library.selectedId);
+    });
     send('ready');
   }, {once: true});
 })();

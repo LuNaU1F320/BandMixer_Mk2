@@ -60,7 +60,7 @@ final class AppModel {
         do { player.pause(); try jobs.start(source) }
         catch { showError(error) }
     }
-    func command(_ name: String, args: [Any], pick: () -> Void) {
+    func command(_ name: String, args: [Any], pick: () -> Void, pickCover: (String) -> Void) {
         func string(_ i: Int) throws -> String {
             guard args.indices.contains(i), let value = args[i] as? String else { throw AppFailure("명령 인자가 올바르지 않습니다.") }; return value
         }
@@ -74,6 +74,10 @@ final class AppModel {
             switch name {
             case "ready": pageReady()
             case "pickAndSeparateAudio": if !jobs.status.active { pick() }
+            case "pickCover":
+                let id = try string(0)
+                guard library.snapshot.tracks.contains(where: { $0.id == id }) else { throw AppFailure("곡을 선택해 주세요.") }
+                pickCover(id)
             case "startYoutubeSeparation":
                 let url = try string(0); _ = try YouTubeDownload.videoID(url); start(.youtube(url))
             case "cancelSeparation": jobs.cancel()
