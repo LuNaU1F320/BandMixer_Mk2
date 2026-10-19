@@ -33,6 +33,7 @@ enum YouTubeDownload {
                 try token.check()
                 let metadata = try? await video.metadata
                 let destination = directory.appendingPathComponent("youtube.m4a")
+                progress("downloading", "유튜브 음원을 다운로드합니다.", 0)
                 let transfer = ResumableAudioTransfer(url: stream.url, destination: destination, token: token, progress: progress)
                 try await withTaskCancellationHandler { try await transfer.start() } onCancel: { transfer.cancel() }
                 try token.check()

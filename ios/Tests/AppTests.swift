@@ -118,6 +118,7 @@ final class AppTests: XCTestCase {
         let fixture = Bundle(for: Self.self).resourceURL!.appendingPathComponent("fixtures/smoke.json")
         let options = try JSONSerialization.jsonObject(with: Data(contentsOf: fixture)) as? [String: Bool]
         try XCTSkipUnless(options?["enabled"] == true, "Live network test requires workflow youtube_smoke=true")
+        executionTimeAllowance = 180
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -127,7 +128,9 @@ final class AppTests: XCTestCase {
         let staging = store.pending.appendingPathComponent(id)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
         let result = try await Task.detached {
-            try await SeparationWorker.run(source: .youtube("https://www.youtube.com/watch?v=jNQXAC9IVRw"), staging: staging, token: token) { _, _, _ in }
+            try await SeparationWorker.run(source: .youtube("https://www.youtube.com/watch?v=jNQXAC9IVRw"), staging: staging, token: token) { stage, detail, fraction in
+                if stage != "downloading" || fraction == 0 { NSLog("YouTube integration %@: %@", stage, detail) }
+            }
         }.value
         XCTAssertFalse(result.0.isEmpty)
         XCTAssertGreaterThan(result.1, 0)

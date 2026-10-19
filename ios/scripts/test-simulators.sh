@@ -2,6 +2,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 failed=0
+shutdown_simulator() {
+  python3 - "$1" <<'PY'
+import subprocess, sys
+try:
+    subprocess.run(["xcrun", "simctl", "shutdown", sys.argv[1]], check=True, timeout=30)
+except subprocess.TimeoutExpired:
+    raise SystemExit("Simulator shutdown exceeded 30 seconds")
+PY
+}
 if [[ "${BANDMIXER_YOUTUBE_SMOKE:-0}" == 1 ]]; then
   if ! python3 ios/scripts/probe-youtube.py; then
     echo "Public player probe failed; the iOS integration test remains authoritative."
@@ -24,16 +33,19 @@ print(matches[0]["udid"])
     -destination "platform=iOS Simulator,id=$destination,arch=$(uname -m)" \
     -destination-timeout 120 ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build; then
     failed=1
-    xcrun simctl shutdown "$destination"
+    if ! shutdown_simulator "$destination"; then failed=1; fi
     continue
   fi
   # XCTest inherits smoke-test opt-in via the simulator child environment.
   if ! SIMCTL_CHILD_BANDMIXER_YOUTUBE_SMOKE="${BANDMIXER_YOUTUBE_SMOKE:-0}" xcodebuild \
     -workspace ios/BandMixer.xcworkspace -scheme BandMixer -configuration Debug \
     -destination "platform=iOS Simulator,id=$destination,arch=$(uname -m)" -destination-timeout 120 \
-    -resultBundlePath "ios/build/iOS-$version.xcresult" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO test; then
+    -resultBundlePath "ios/build/iOS-$version.xcresult" -test-timeouts-enabled YES \
+    -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 240 \
+    ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO test; then
     failed=1
   fi
-  xcrun simctl shutdown "$destination"
+  echo "Completed iOS $version tests; shutting down simulator"
+  if ! shutdown_simulator "$destination"; then failed=1; fi
 done
 exit "$failed"
