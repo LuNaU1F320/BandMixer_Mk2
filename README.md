@@ -6,7 +6,7 @@
 |---|---|---|
 | [pc/](pc/README.md) | Windows: Tauri·TypeScript·Rust·C++·Python | 기존 구현 |
 | [android/](android/README.md) | Android: Kotlin·WebView·SCNet ONNX | 기존 구현 |
-| [ios/](ios/README.md) | iPhone·iPad 공용 Swift·WebView·SCNet 앱 | 0.1.1 아이콘 적용·시뮬레이터/Archive 통과, 유튜브 기기 동작 사용자 확인, 백그라운드 상세 검사 남음 |
+| [ios/](ios/README.md) | iPhone·iPad 공용 Swift·WebView·SCNet 앱 | 0.1.2 썸네일·사진 커버 변경 IPA 생성, 새 커버 실기기·백그라운드 상세 검사 남음 |
 
 `.tools/`와 `.venv/`는 이 PC에서 공유하는 SDK·Rust·Python 개발 환경입니다. 경로가 고정된 가상환경을 보존하기 위해 루트에 유지하며 GitHub에 올리지 않습니다.
 

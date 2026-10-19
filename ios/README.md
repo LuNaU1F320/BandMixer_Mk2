@@ -7,6 +7,8 @@ Swift·WKWebView와 C++ 오디오 코어를 사용하는 iPhone·iPad 공용 앱
 | iPhone XS · iOS 18 | 전경 처리, 자동 잠금 방지, 실제 백그라운드 진입 시 취소 | 백그라운드 재생 |
 | iPad Air 3 · iPadOS 26.7 | `BGContinuedProcessingTask` CPU 처리, 시스템 거절 시 전경 전환 | 백그라운드 재생 |
 
+**최신 개인 설치 파일은 썸네일·사진 커버 변경을 포함한 0.1.2 (3)입니다.** 설치 전용 실행 [39190958707](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39190958707)에서 기기용 Archive를 생성하고 IPA 포장 검사를 통과했습니다. 이 실행은 시뮬레이터 검사를 생략했습니다. 앞선 실행에서는 0.1.2의 iOS 18 검사 7개 통과·1개 생략을 확인했지만 시뮬레이터 정리 단계가 끝나지 않아 취소했습니다. 새 커버 기능의 실기기 사진 선택·표시는 확인이 필요합니다.
+
 **아이콘을 적용한 0.1.1 (2)는 Actions 실행 [39185740468](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39185740468)에서 iOS 18·26 시뮬레이터 검사와 서명 없는 기기용 Archive를 통과했습니다.** 각 OS에서 웹/브리지, 실제 SCNet·FLAC·Android 기준 비교, 라이브러리 복구, 설정과 URL 검사를 통과했습니다. 이 실행은 유튜브 네트워크 검사를 명시적으로 생략했습니다. 별도 GitHub 검사에서는 YouTube가 봇 확인을 요구해 거절했으나, 사용자는 기존 버전에서도 기기의 유튜브 처리가 동작한다고 확인했습니다. 사용자 확인과 자동 검사 결과를 구분합니다. Apple 배포 서명·TestFlight 및 두 기기의 백그라운드 상세 검사는 미검증입니다. 상세 결과는 [VALIDATION.md](VALIDATION.md)에 기록합니다.
 
 ## 구현 내용과 제한
@@ -37,12 +39,14 @@ Swift·WKWebView와 C++ 오디오 코어를 사용하는 iPhone·iPad 공용 앱
 
 ## 무료 계정으로 개인 기기에 설치
 
+설치 파일을 만드는 실행에서는 Actions의 `build_only=true`, `upload_testflight=false`, `youtube_smoke=false`를 선택합니다. 이 경우 시뮬레이터 검사를 생략하고 기기용 Archive를 생성합니다. 기본값 `build_only=false`는 기존 iOS 18/26 검사를 유지합니다. 설치용 빌드 성공을 생략한 시뮬레이터 검사 통과로 기록하지 않습니다.
+
 유료 개발자 가입 없이 현재 Archive를 IPA로 묶고 Windows의 [iLoader](https://iloader.app/)에서 본인의 무료 Apple 계정으로 서명·설치할 수 있습니다. iTunes의 기기 연결 지원이 필요하며, 기기를 USB로 연결하고 신뢰한 뒤 `Import IPA`에서 설치 파일을 선택합니다. 계정 로그인과 2단계 인증은 프로그램에서 직접 진행합니다. 설치 후 기기의 개발자 모드 및 개발자 신뢰 설정을 확인합니다. 무료 서명은 7일마다 갱신해야 합니다.
 
 Actions artifact를 내려받은 뒤 Windows에서 포장하는 예 (`actions-current`는 실제 내려받은 artifact 폴더로 바꿉니다):
 
 ```powershell
-.venv/Scripts/python.exe ios/scripts/package-unsigned.py ios/build/actions-current/build/BandMixer-unsigned.xcarchive ios/build/free-device-test/BandMixer-0.1.1-test-unsigned.ipa
+.venv/Scripts/python.exe ios/scripts/package-unsigned.py ios/build/actions-current/build/BandMixer-unsigned.xcarchive ios/build/free-device-test/BandMixer-0.1.2-test-unsigned.ipa
 ```
 
 포장 도구는 기존 출력 파일을 덮어쓰지 않으며, 기기용 Archive 여부·ZIP CRC·모델 해시·실행 권한을 검사합니다. 원본 Archive를 수정하지 않습니다. 만들어진 IPA는 개인 계정으로 다시 서명해야 설치할 수 있습니다.

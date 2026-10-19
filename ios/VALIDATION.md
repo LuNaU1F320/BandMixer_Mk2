@@ -51,6 +51,20 @@ Windows 샌드박스에서는 Git Bash의 프로세스 시작과 CMake/MSVC 디�
 - Archive의 iPhone/iPad `CFBundleIcons`가 `AppIcon`을 가리키는지 확인했다. 실제 152px iPad 아이콘을 iOS 최적화 PNG에서 디코딩해 직접 확인했으며, 기존 공통 아이콘 그림과 방향이 맞고 알파가 모두 255인 것을 확인했다. 기기 홈 화면 확인은 사용자 검사로 남긴다.
 - `scripts/package-unsigned.py`를 실행해 `ios/build/free-device-test/BandMixer-0.1.1-test-unsigned.ipa` 생성. 51,269,284 bytes, SHA-256 `abf102367b87719e0aee02a49709280f76960c7352226aee8aba427279579e07`. ZIP CRC·포함 모델 해시·실행 권한 검사 통과. 기존 0.1.0 IPA는 보존했다.
 
+## 커버 저장·사진 변경 0.1.2 (3)
+
+- 새 유튜브 작업은 YouTubeKit 메타데이터의 썸네일을 HTTPS로 가져와 긴 변 1024px 이하의 불투명 JPEG로 저장한다. 5MiB 수신 상한과 요청/전체 시간 제한을 적용했다. 이미지 거절·손상·저장 실패 시 커버 없이 음원 분리를 계속하고, 작업 취소는 그대로 전파한다. 음원 추출 방식과 FLAC 저장 형식은 유지한다.
+- 재생 화면의 커버 버튼에 iOS 브리지 명령과 `PHPickerViewController`를 연결했다. 사진을 읽고 축소한 뒤 앱 라이브러리에 복사한다. 선택을 시작한 곡 ID를 유지하며 취소·읽기 실패 때 기존 커버는 변경하지 않는다. 새 파일 저장 및 JSON 원자적 기록이 성공한 뒤 이전 커버를 정리한다. 매번 새 파일명을 사용해 WebView의 이미지 캐시를 피한다.
+- iOS 에셋 준비 시 목록 썸네일의 Android 전용 주소를 `bandmixer://app/library/`로 변환한다. Android·PC 소스는 변경하지 않았다. 기존 곡에 유튜브 썸네일을 자동 소급하지 않는다.
+- Windows 실행: `node ios/scripts/test_bridge.cjs`, `node android/tools/test-web.cjs`, `.venv/Scripts/python.exe ios/scripts/prepare.py`, `node --check ios/build/resources/web/app.js`, `git diff --check` 통과.
+- 자동 검사 추가: 이미지 형식/축소/손상 입력, 커버 교체·재시작 후 보존·JSON 저장 실패 시 복구, 실제 네 FLAC 등록 시 커버 보존, 웹 목록의 iOS 이미지 주소 및 커버 명령 연결.
+- 실행 [39187953732](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39187953732): 앱/테스트 컴파일과 iOS 18/26의 커버 교체·저장 복구·화면·실제 FLAC 등록 검사는 통과했다. 이미지 축소 검사의 불투명 픽셀 형식을 `.none`으로만 제한한 잘못된 조건 때문에 각 OS에서 1개 실패했다. 반환된 `.noneSkipLast`도 알파가 없는 형식이므로, 검사에서 세 가지 불투명 형식을 허용하도록 수정했다. 해당 실행은 Archive 성공으로 기록하지 않는다.
+- 후속 실행 [39188697964](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39188697964)은 사용자의 GitHub Actions 중단 요청에 따라 취소했다. 이후 `completed / cancelled`와 Archive 생략을 확인했다. 이 실행에서 0.1.2 IPA를 생성했다고 기록하지 않는다. 사용자는 설치 파일 제공을 위해 유튜브 네트워크 검사를 끈 빌드 한 번을 별도로 승인했다. 추가 반복 실행은 하지 않는다.
+- 승인 후 실행 [39189003727](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39189003727): iOS 18에서 7개 통과·유튜브 1개 생략·실패 0개, `TEST SUCCEEDED`까지 확인했다. `Completed iOS 18 tests; shutting down simulator` 이후 약 20분간 다음 로그가 없어 취소했다. 따라서 커버 검사 수정의 iOS 18 통과는 확인했지만 iOS 26 재검사와 Archive는 완료되지 않았다. 사용자가 push한 `97122c8`에서 `build_only` 입력을 추가했다. 기본 검사 경로는 유지하고 `build_only=true`일 때만 시뮬레이터 검사를 생략한다. 사용자의 push 확인 후 해당 옵션으로 설치용 빌드를 진행했다.
+- 설치 전용 실행 [39190958707](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39190958707), 소스 `97122c8`: 성공 (3분 2초). `build_only=true`, `upload_testflight=false`, `youtube_smoke=false`. 브리지·공유 화면·네이티브 DSP 검사를 통과하고 `ARCHIVE SUCCEEDED`를 확인했다. 이 실행은 iOS 18/26 시뮬레이터 검사와 유튜브 네트워크 검사를 생략했으므로 해당 검사 통과로 기록하지 않는다.
+- `scripts/package-unsigned.py`로 `ios/build/free-device-test/BandMixer-0.1.2-test-unsigned.ipa` 생성 및 검사 완료. 버전 0.1.2 (3), 51,280,901 bytes, SHA-256 `1bdbeffcf679636646a6dc2e92d473339b0c2695b1f3e1a8c3e1c55e7f133f62`. ZIP CRC·포함 모델 SHA·실행 권한 검사 통과. 기존 0.1.0/0.1.1 IPA는 보존했다. iLoader에서 같은 계정으로 다시 서명해 덮어 설치할 수 있다.
+- 실기기 확인 필요: 새 유튜브 곡의 목록·재생 커버 표시, 커버를 눌러 사진 선택 및 변경, 사진 선택 취소 시 이전 커버 유지, 앱 재실행 후 유지. 사진 보관함/iCloud 사진 선택은 자동 검사로 완료했다고 기록하지 않는다.
+
 ## 남은 실기기 검사
 
 - 유튜브 실기기 동작은 사용자 확인을 받았다. 두 기기별 모든 URL 형태 및 백그라운드 처리의 상세 검사는 남아 있다. GitHub 서버의 유튜브 자동 통합 검사는 봇 확인 거절로 통과하지 못했다.
