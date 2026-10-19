@@ -97,3 +97,7 @@ Android Kotlin 경로 기준: `android/app/src/main/java/app/bandmixer/mk2/`.
 - `Resources/Layout.css`의 루트 크기는 부모 100%로 통일했다. 가로 breakpoint에서 라이브러리 너비와 음수 마진이 서로 다른 속도로 변하는 전환은 제거했다. 프리뷰의 회전 직후 x=-9px 현상은 x=0으로 바뀌었다.
 - 이 WKWebView/UIScene 코드는 Android·PC에 그대로 이식하지 않는다. 해당 플랫폼에 같은 너비 불일치가 재현될 때 각 창/웹뷰 크기 변경 경로를 먼저 확인한다. 현재 수정에서는 Android·PC 소스를 변경하지 않았다.
 - 브리지 모형 검사와 CSS 프리뷰는 통과했다. iPad 실제 복귀와 Swift 컴파일/설치 빌드는 아직 미실행이다. 이 소스 변경이 기존 0.1.4 IPA에 포함되었다고 안내하지 않는다.
+
+## 0.1.5 전달 상태
+
+- 가로 복귀 수정은 0.1.5 (6)에서 Swift 기기용 Archive·IPA 검사까지 완료했다. iPad 복귀는 실기기 미검증이다. 최신 빌드 기록/변경 이력은 PATCH_NOTES.md를 원본으로 삼는다. 기존 0.1.4에는 가로 복귀 보정이 없다. Android·PC 소스와 잠금 화면 미디어 컨트롤은 이번 빌드에서 변경하지 않았다.

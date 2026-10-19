@@ -93,3 +93,12 @@ Windows 샌드박스에서는 Git Bash의 프로세스 시작과 CMake/MSVC 디�
 - ZIP CRC·모델 해시·실행 권한 검사 통과. 0.1.4/5 및 iPhone/iPad family 확인. 번들 JS/CSS가 현재 소스와 줄바꿈 정규화 후 일치하고, 선택 곡만 삭제 버튼을 노출하는 코드와 hover 미디어 조건이 포함됨을 확인했다.
 - 단일 클릭의 selectTrack 명령 1회 전달·선택 곡/비선택 곡의 hidden 상태 자동 검사 통과. 프리뷰에서 한 번 클릭해 다른 곡의 제목/선택/삭제 버튼 표시가 바뀜을 확인했다.
 - iOS 손가락 첫 탭 선택·스크롤 중 오선택 없음·삭제 확인 취소·마우스/트랙패드 사용은 실기기 미검증이다. 원인 후보를 실제 iOS 이벤트 추적으로 확정한 것은 아니다.
+
+## 0.1.5 (6) — 가로 복귀 보정 및 패치 노트
+
+- [39248720935](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39248720935), 소스 `c2850c7`: build job 3분 7초 성공. 설치 전용 옵션으로 패치 노트/리소스 준비·브리지·웹·네이티브 DSP·Swift 기기용 Archive 통과. 시뮬레이터·YouTube 네트워크·TestFlight 생략.
+- `ios-build-21-1` artifact 다운로드 후 `package-unsigned.py`로 `ios/build/free-device-test/BandMixer-0.1.5-test-unsigned.ipa` 및 `.md` 생성.
+- IPA 51,297,647 bytes, SHA-256 `10e239226bece06623f898ccd89238fc1417d8ca788a8ca6b489a4111f477d3a`. CRC·모델 해시·Mach-O 실행 권한, Info.plist 0.1.5/6·iPhoneOS·device family [1,2]·아이콘 확인. 가로 복귀 Bridge.js/Layout.css의 소스 일치와 동봉 노트/번들 노트 일치 확인.
+- 기존 IPA 0.1.0~0.1.4도 Info.plist·크기·SHA·CRC 재검사 통과. 기존 Actions 20건 결과 상태를 대조해 PATCH_NOTES.md에 성공 5/실패 10/취소 5건을 기록했고, 이번 성공으로 전체 21건이다. 초기 실패 실행은 상태를 확인한 것이며 모든 원본 로그를 재진단하지 않았다.
+- 별도 임시 fixture에서 prepare.py를 실제 실행해 현재 버전 노트 누락/중복을 거절하는지 확인했다. 정상 노트는 리소스 준비 및 Actions에서 통과했다.
+- iPad에서 가로 홈/잠금 후 복귀·백그라운드 중 회전·분할 화면·재생/선택 유지·사진/파일 선택창 복귀는 실기기 미검증이다. 기존 0.1.4에 이 보정이 포함됐다고 안내하지 않는다. MediaPlayer 시스템 컨트롤은 구현하지 않았다.
