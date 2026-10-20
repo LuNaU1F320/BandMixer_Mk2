@@ -164,3 +164,13 @@ Windows 샌드박스에서는 Git Bash의 프로세스 시작과 CMake/MSVC 디�
 - 320px 가상 브라우저: 오류 두 줄과 재시도/닫기 버튼 표시, queue scrollWidth=clientWidth=177로 가로 넘침 없음 확인. 재시도 클릭→가상 처리→완료 시 queue/job panel hidden 확인. iPad 가로 프리뷰에서도 오류 시나리오 선택/표시 확인. 실제 다운로드·추론·잠금 동작 검증은 아니다.
 - Swift CLI QueueChecks에 실패 링크 유지/재시도 ID/중복 재시도/닫기/재실행 복원/완료 등록 제외 검사 추가. XCTest에 취소의 다운로드 보존 정책·짧은 오류·네트워크 코드 보존 검사 추가. Windows에는 Swift/UIKit/Xcode가 없어 실행/컴파일하지 않았다. 새 Archive/IPA는 미생성이다.
 - 남은 검사: iPad 실제 잠금 중 다운로드 완료 캐시, 작업 만료 후 버튼 재시도(진행 중 전송/완료 캐시 각각), Wi-Fi 끊기/복구 및 NSURLError 코드, 앱 재실행 대기/중단 복원, 앱 내 취소/닫기, 완주 후 UI 숨김/라이브러리 중복 없음. 강제 종료/재부팅 전 최초 잠금 해제 전 상황과 iOS CPU 자원 회수는 계속 제한이 있다.
+
+## 0.1.8 (9) 설치 빌드 — 2026-10-20
+
+- 사용자 ‘커밋·push 후 IPA 생성’ 승인 후 `8a3209c` 커밋·push. Actions [39434800866](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39434800866) head SHA 일치, build job 2분 45초 성공. `ios-build-24-1` 다운로드 완료 후 package-unsigned.py 실행. 이번 설치 빌드는 한 번 실행했다.
+- 로그의 Swift 큐 CLI PASS, 웹/브리지 PASS, ring/gains/cursor/overlap/silence PASS, DSP 288 points/inverse delta 7.450580596923828e-08 PASS, ARCHIVE SUCCEEDED 확인. BackgroundAudioDownloads와 새 Swift 오류/취소/대기열 통합의 기기용 컴파일 통과. XCTest 실행이나 실제 OS 백그라운드 전송 성공을 뜻하지 않는다.
+- build_only=true, upload_testflight=false, youtube_smoke=false. 시뮬레이터 XCTest·유튜브 네트워크·TestFlight 미실행. 로컬 node android/tools/test-web.cjs, node ios/scripts/test_bridge.cjs, git diff --check 통과.
+- IPA `ios/build/free-device-test/BandMixer-0.1.8-test-unsigned.ipa`, 51,358,274 bytes, SHA-256 `e3e748da8059443750e8fa1a9b52437b9c7f151af178c708d1394c889027e24a`. 포장 스크립트의 ZIP CRC·모델 SHA·Mach-O 0755 검사 통과.
+- 별도 Python ZIP/plist 비교로 0.1.8/9·최소18.0·iPhoneOS·family [1,2]·아이콘·문서 공유=true 확인. 번들 app.js/app.css/index.html은 URL 변환/스타일 삽입/줄바꿈 정규화 후 소스와 일치. Layout.css/Bridge.js와 동봉 노트도 일치. 첫 검사는 Bridge.js 경로를 web/로 잘못 지정해 KeyError 후 실제 루트 경로로 수정하여 통과했다. 바이너리/소스 변경은 없었다.
+- 이전 모델 JSON/ONNX와 바이트 동일. 0.1.7 대비 IPA +24,530 bytes, 압축 해제 payload 73,430,913 bytes(+55,776). 기존 IPA 보존. Actions 이력 재확인 24건=성공9/실패10/취소5.
+- 실기기 미검증: 잠금 중 다운로드 완료 캐시, continued task 만료 후 버튼 재시도/전송 재연결, Wi-Fi 단절/복구, 앱 재실행 대기열, 명시 취소/닫기, 전체 완료 시 창 숨김. 같은 계정으로 iLoader 덮어 설치 후 확인하고 실패하면 Diagnostics와 .ips를 회수한다. 강제 종료/OS 자원 회수까지 계속 처리된다는 보장은 없다.

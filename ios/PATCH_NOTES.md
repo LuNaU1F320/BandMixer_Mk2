@@ -10,7 +10,7 @@
 - 성공한 항목은 목록에서 숨기고 전체 완료 후 대기열/작업 창을 즉시 숨깁니다. 실패 곡이 있으면 간단한 재시도 카드만 남깁니다. 나머지 단독 오류 안내는 기존처럼 10초 후 숨깁니다.
 - 화면 오류를 짧게 정리하고 두 줄로 제한했습니다. 긴 단어/진단 문자열은 레이아웃을 밀어내지 않으며, 높이가 부족한 라이브러리는 스크롤합니다. 상세 오류 종류/코드는 Diagnostics 파일에 남깁니다.
 - 모델·CPU 보호 모드·FLAC 저장·청크 이어하기는 유지합니다. 라이브러리/전송/대기열 메타데이터는 최초 잠금 해제 이후 읽을 수 있도록 파일 보호 속성을 명시했습니다. 파일 내용 스키마는 유지하고 새 대기열 JSON만 추가합니다.
-- 현재 상태: Windows 웹·브리지 검사와 가상 프리뷰 재시도/완료 숨김 검사 통과. 새 Swift 큐/오류 XCTest·기기용 Archive 및 실제 잠금/네트워크 복구는 미검증이며 0.1.8 IPA는 아직 없습니다.
+- Windows 웹·브리지·가상 프리뷰, macOS Swift 큐 CLI·네이티브 DSP·기기용 Archive 및 IPA 검사 통과. IPA는 이전보다 24,530 bytes 증가했습니다. 오류/다운로드 정책 XCTest와 실제 잠금·네트워크 복구는 미검증입니다.
 
 ## 0.1.7 (8) — 2026-10-20 · 기기별 보호 모드와 분리 이어하기
 
@@ -100,6 +100,7 @@
 | 0.1.5 (6) | [39248720935](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39248720935) | `c2850c7` | 51,297,647 | 통과 |
 | 0.1.6 (7) | [39398539311](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39398539311) | `d0809bb` | 51,315,397 | 통과 |
 | 0.1.7 (8) | [39427153126](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39427153126) | `a870934` | 51,333,744 | 통과 |
+| 0.1.8 (9) | [39434800866](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39434800866) | `8a3209c` | 51,358,274 | 통과 |
 
 ### 기존 IPA SHA-256
 
@@ -117,7 +118,7 @@
 
 ### 실패·취소 실행 확인
 
-0.1.4까지의 기존 Actions 20건은 성공 5건·실패 10건·취소 5건입니다. 0.1.7 성공 실행까지 포함하면 23건 중 성공 8건·실패 10건·취소 5건입니다. 실패·취소 실행에서 설치 파일이 완성됐다고 기록하지 않습니다. 상세 로그 판단은 VALIDATION.md에 보존합니다.
+0.1.4까지의 기존 Actions 20건은 성공 5건·실패 10건·취소 5건입니다. 0.1.8 성공 실행까지 포함하면 24건 중 성공 9건·실패 10건·취소 5건입니다. 실패·취소 실행에서 설치 파일이 완성됐다고 기록하지 않습니다. 상세 로그 판단은 VALIDATION.md에 보존합니다.
 
 | Actions | 결과 | 확인 범위/사유 |
 |---|---|---|
@@ -158,7 +159,7 @@
 - ZIP CRC·모델 SHA·실행 권한, 버전 0.1.6/7·최소 iOS 18·iPhone/iPad·아이콘 검사 통과. 번들 큐 JS/CSS/HTML/Bridge 및 동봉 노트 일치 확인.
 - 실기기 유튜브 순차 처리·백그라운드 연속 작업·중단/재시작은 미검증입니다. 기존과 같은 계정으로 iLoader 덮어 설치 후 짧은 링크 2~3개로 확인합니다.
 
-## 이번 빌드 결과 — 0.1.7 (8)
+## 빌드 결과 — 0.1.7 (8)
 
 - 실행: [39427153126](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39427153126), 소스 `a870934`. build job 3분 7초 성공, artifact `ios-build-23-1`.
 - build_only=true, upload_testflight=false, youtube_smoke=false. Swift 큐 CLI·웹·브리지·컴파일한 네이티브 DSP·새 Swift/C++ 기기용 Archive 통과. 시뮬레이터 XCTest·유튜브 네트워크·TestFlight는 생략했습니다.
@@ -166,3 +167,11 @@
 - 0.1.6 대비 IPA +18,347 bytes(약17.9KiB), 압축 해제 payload +39,793 bytes. 포함 모델 JSON/ONNX는 이전과 바이트 동일합니다. 실제 기기 설치 후 저장 공간은 시스템/임시 음원에 따라 달라집니다.
 - CRC·모델 SHA·실행 권한·버전/플랫폼/iPhone·iPad/아이콘 검사 및 Files 문서 공유 설정 확인. 번들 공유 JS/CSS·iOS 레이아웃·Bridge와 소스, 동봉 노트와 번들 노트 일치 확인.
 - 실기기 메모리·백그라운드·분리 이어하기는 미검증입니다. 같은 계정으로 iLoader 덮어 설치 후 같은 곡 전경 처리부터 확인합니다. 실패 시 Diagnostics 두 파일과 해당 .ips를 함께 확인합니다.
+
+## 이번 빌드 결과 — 0.1.8 (9)
+
+- 실행: [39434800866](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39434800866), 소스 `8a3209c`. build job 2분 45초 성공, artifact `ios-build-24-1`. 이번 설치 빌드는 한 번 실행했습니다.
+- build_only=true, upload_testflight=false, youtube_smoke=false. Swift 큐 CLI·웹·브리지·네이티브 DSP·새 백그라운드 전송 Swift 기기용 Archive 통과. 시뮬레이터 XCTest·유튜브 네트워크·TestFlight 생략.
+- 파일: `ios/build/free-device-test/BandMixer-0.1.8-test-unsigned.ipa` 및 같은 이름의 `.md`. IPA 51,358,274 bytes, SHA-256 `e3e748da8059443750e8fa1a9b52437b9c7f151af178c708d1394c889027e24a`.
+- 0.1.7 대비 IPA +24,530 bytes(약24.0KiB), 압축 해제 payload 73,430,913 bytes(+55,776). 모델 JSON/ONNX는 바이트 동일합니다. CRC·모델 SHA·실행 권한·버전/플랫폼/아이콘/파일 공유 설정 확인. 번들 웹/레이아웃/Bridge와 소스, 동봉 노트와 번들 노트 일치 확인.
+- 동봉 노트는 빌드 소스 시점의 기록이며, 종료 후 확정한 실행 결과는 이 문서에 기록합니다. 같은 계정으로 iLoader 덮어 설치 후 잠금 중 다운로드, 만료 후 버튼 재시도, Wi-Fi 복구, 앱 재실행 대기열 복원, 전체 완료 시 창 숨김을 확인해야 합니다. 실기기 백그라운드 성공을 확인한 빌드는 아닙니다.
