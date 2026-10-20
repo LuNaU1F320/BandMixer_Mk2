@@ -7,6 +7,48 @@ import UniformTypeIdentifiers
 
 @MainActor
 final class AppTests: XCTestCase {
+    func testResumeCacheIdentityAndSingleSongRetention() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let input = directory.appendingPathComponent("input.pcm")
+        let model = directory.appendingPathComponent("model.json")
+        try Data([1, 2, 3, 4]).write(to: input); try Data("model-a".utf8).write(to: model)
+        let cache = SeparationResumeCache(root: directory.appendingPathComponent("cache"))
+        let token = try JobCancellation()
+        let first = try cache.prepare(decoded: input, modelMetadata: model, token: token)
+        try Data("checkpoint".utf8).write(to: first.appendingPathComponent("progress"))
+        XCTAssertEqual(try cache.prepare(decoded: input, modelMetadata: model, token: token), first)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: first.appendingPathComponent("progress").path))
+        try Data([4, 3, 2, 1]).write(to: input)
+        let second = try cache.prepare(decoded: input, modelMetadata: model, token: token)
+        XCTAssertNotEqual(first, second)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: first.path))
+        try Data("model-b".utf8).write(to: model)
+        XCTAssertNotEqual(try cache.prepare(decoded: input, modelMetadata: model, token: token), second)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: cache.root.path).count, 1)
+    }
+    func testSeparationDiagnosticsSurvivesAndBoundsHistory() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let diagnostics = SeparationDiagnostics(directory: directory)
+        diagnostics.start()
+        for i in 0..<40 { diagnostics.update(stage: "step-\(i)", detail: "test") }
+        diagnostics.memoryWarning()
+        diagnostics.finish(outcome: "cancelled", detail: "memory warning")
+        XCTAssertNil(diagnostics.writeError)
+        let file = directory.appendingPathComponent("last-job.json")
+        let saved = try Data(contentsOf: file)
+        let record = try XCTUnwrap(JSONSerialization.jsonObject(with: saved) as? [String: Any])
+        XCTAssertEqual(record["outcome"] as? String, "cancelled")
+        XCTAssertEqual(record["memoryWarnings"] as? Int, 1)
+        XCTAssertEqual((record["samples"] as? [[String: Any]])?.count, 32)
+        diagnostics.start()
+        XCTAssertEqual(try Data(contentsOf: directory.appendingPathComponent("previous-job.json")), saved)
+        let running = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        XCTAssertEqual(running["outcome"] as? String, "running", "A killed process leaves its last running sample intact")
+        diagnostics.finish(outcome: "complete", detail: "done")
+    }
     func testHostedWebScreenAndNativeBridge() async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let root = try XCTUnwrap(scene.windows.first(where: { $0.isKeyWindow })?.rootViewController as? WebController)
@@ -91,16 +133,17 @@ final class AppTests: XCTestCase {
             let input = root.appendingPathComponent("source.pcm")
             let frames = try AudioFiles.decode(fixtures.appendingPathComponent("input.wav"), to: input, token: token)
             stage = "SCNet inference and FLAC encoding"
-            try AudioFiles.native { BandMixerSeparate(model.path, input.path, root.path, token.handle, nil, nil, $0, $1) }
+            let checkpoint = root.appendingPathComponent("resume")
+            try AudioFiles.native { BandMixerSeparate(model.path, input.path, root.path, checkpoint.path, ProcessInfo.processInfo.physicalMemory, token.handle, nil, nil, $0, $1) }
             var prior: Data?
-            for name in ["vocals", "drums", "bass", "other"] {
+            for (index, name) in ["vocals", "drums", "bass", "other"].enumerated() {
                 stage = "\(name) FLAC validation and Android reference comparison"
                 let flac = root.appendingPathComponent("\(name).flac")
                 try AudioFiles.validateFlac(flac, frames: frames)
                 let decoded = root.appendingPathComponent("\(name).decoded.pcm")
                 _ = try AudioFiles.decode(flac, to: decoded, token: token)
                 let actual = try Data(contentsOf: decoded)
-                XCTAssertEqual(actual, try Data(contentsOf: root.appendingPathComponent("\(name).pcm")))
+                XCTAssertEqual(actual, try Data(contentsOf: checkpoint.appendingPathComponent("\(index).pcm")))
                 let reference = try Data(contentsOf: fixtures.appendingPathComponent("\(name).pcm"))
                 XCTAssertEqual(actual.count, reference.count)
                 var maximum = 0

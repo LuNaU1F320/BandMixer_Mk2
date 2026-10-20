@@ -8,9 +8,12 @@ typedef void* BandMixerCancellation;
 BandMixerCancellation BandMixerCreateCancellation(void);
 void BandMixerCancel(BandMixerCancellation token);
 bool BandMixerIsCancelled(BandMixerCancellation token);
+uint64_t BandMixerMemoryFootprint(void);
+bool BandMixerUsesMemoryProtection(uint64_t physicalMemoryBytes);
 void BandMixerDestroyCancellation(BandMixerCancellation token);
 typedef void (*BandMixerProgress)(void* context, double fraction, const char* stage);
 bool BandMixerSeparate(const char* model, const char* pcm, const char* directory,
+                       const char* checkpointDirectory, uint64_t physicalMemoryBytes,
                        BandMixerCancellation token, BandMixerProgress progress, void* context,
                        char* error, int errorCapacity);
 bool BandMixerEncodeFlac(const char* pcm, const char* target, BandMixerCancellation token, char* error, int capacity);

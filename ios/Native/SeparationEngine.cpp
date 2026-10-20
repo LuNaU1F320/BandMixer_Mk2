@@ -1,5 +1,6 @@
 #include "BandMixerAudio.h"
 #include "ScnetDSP.hpp"
+#include "SeparationCheckpoint.hpp"
 #include <onnxruntime_cxx_api.h>
 #include <FLAC/stream_encoder.h>
 #include <FLAC/stream_decoder.h>
@@ -11,6 +12,9 @@
 #include <filesystem>
 #include <chrono>
 #include <stdexcept>
+#ifdef __APPLE__
+#include <mach/mach.h>
+#endif
 
 namespace {
 struct Cancellation { std::atomic<bool> cancelled{false}; Ort::RunOptions run; };
@@ -77,6 +81,16 @@ void BandMixerCancel(BandMixerCancellation p) {
     if (p) { cancellation(p).cancelled=true; try { cancellation(p).run.SetTerminate(); } catch (...) {} }
 }
 bool BandMixerIsCancelled(BandMixerCancellation p) { return !p || cancellation(p).cancelled.load(); }
+bool BandMixerUsesMemoryProtection(uint64_t bytes) { return bandmixer::usesMemoryProtection(bytes); }
+uint64_t BandMixerMemoryFootprint() {
+#ifdef __APPLE__
+    task_vm_info_data_t info{};
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS)
+        return info.phys_footprint;
+#endif
+    return 0;
+}
 void BandMixerDestroyCancellation(BandMixerCancellation p) { delete static_cast<Cancellation*>(p); }
 bool BandMixerEncodeFlac(const char* pcm,const char* target,BandMixerCancellation token,char* error,int capacity) {
     try { check(token); encode(pcm,target,token); return true; }
@@ -99,7 +113,8 @@ bool BandMixerDecodeFlac(const char* source,const char* pcm,BandMixerCancellatio
         return true;
     } catch (const std::exception& e) { copyError(error,capacity,e.what()); return false; }
 }
-bool BandMixerSeparate(const char* model,const char* pcm,const char* directory,BandMixerCancellation token,
+bool BandMixerSeparate(const char* model,const char* pcm,const char* directory,const char* checkpointDirectory,
+                       uint64_t physicalMemoryBytes,BandMixerCancellation token,
                        BandMixerProgress progress,void* context,char* error,int capacity) {
     using namespace bandmixer;
     using Clock=std::chrono::steady_clock;
@@ -110,15 +125,30 @@ bool BandMixerSeparate(const char* model,const char* pcm,const char* directory,B
         require(bytes>0 && bytes%4==0,"분리할 음원이 비어 있습니다.");
         const int64_t total=static_cast<int64_t>(bytes/4);
         if (progress) progress(context,0.1,"loading");
+        double sessionMs=0,preparationMs=0,inferenceMs=0,synthesisMs=0;
+        const auto root=std::filesystem::path(directory);
+        const char* names[]={"vocals","drums","bass","other"};
+        SeparationCheckpoint checkpoint(checkpointDirectory,total);
+        const int64_t restored=checkpoint.restore(stride);
+        if (restored>0) for (int i=0;i<4;++i) std::filesystem::resize_file(checkpoint.pcm(i),restored*4);
+        if (progress && restored>0) progress(context,0.1+0.7*restored/total,"resuming");
+        // Once inference finished, a restart only needs to encode the committed PCM.
+        if (restored<total) { // Release model, allocator and DSP buffers before FLAC encoding.
         Ort::Env env(ORT_LOGGING_LEVEL_WARNING,"BandMixer");
         Ort::SessionOptions options;
-        options.SetIntraOpNumThreads(4); options.SetInterOpNumThreads(1);
+        const bool protect=usesMemoryProtection(physicalMemoryBytes);
+        options.SetIntraOpNumThreads(protect ? 2 : 4); options.SetInterOpNumThreads(1);
+        if (protect) {
+            options.DisableCpuMemArena(); options.DisableMemPattern();
+            options.AddConfigEntry("session.intra_op.allow_spinning", "0");
+            options.AddConfigEntry("session.inter_op.allow_spinning", "0");
+        }
         options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
         Ort::Session session(env,std::filesystem::path(model).c_str(),options);
         require(session.GetInputCount()==1 && session.GetOutputCount()==1,"모델 입출력 수가 다릅니다.");
         require(session.GetInputTypeInfo(0).GetTensorTypeAndShapeInfo().GetShape()==std::vector<int64_t>({1,4,bins,frames})
             && session.GetOutputTypeInfo(0).GetTensorTypeAndShapeInfo().GetShape()==std::vector<int64_t>({1,4,4,bins,frames}),"모델 입출력 규격이 다릅니다.");
-        const double sessionMs=ms(Clock::now()-started);
+        sessionMs=ms(Clock::now()-started);
         std::vector<float> input(2*segment), spec(inputFloats), output(outputFloats);
         std::vector<int16_t> raw(segment*2), writeBuffer(stride*2);
         ScnetDSP dsp(&cancellation(token).cancelled); StemOverlapAdd synthesis;
@@ -127,13 +157,14 @@ bool BandMixerSeparate(const char* model,const char* pcm,const char* directory,B
         auto inputTensor=Ort::Value::CreateTensor<float>(memory,spec.data(),spec.size(),inputShape,4);
         auto outputTensor=Ort::Value::CreateTensor<float>(memory,output.data(),output.size(),outputShape,5);
         const char* inputs[]={"mix_spec"}; const char* outputs[]={"stems_spec"};
-        const char* names[]={"vocals","drums","bass","other"};
         std::array<std::ofstream,4> files;
-        const auto root=std::filesystem::path(directory);
-        for (int i=0;i<4;++i) { files[i].open(root/(std::string(names[i])+".pcm"),std::ios::binary); require(files[i].good(),"파트 파일을 열 수 없습니다."); }
+        for (int i=0;i<4;++i) {
+            files[i].open(checkpoint.pcm(i),std::ios::binary|(restored>0 ? std::ios::app : std::ios::trunc));
+            require(files[i].good(),"파트 파일을 열 수 없습니다.");
+        }
         std::ifstream reader(pcm,std::ios::binary);
-        double preparationMs=0,inferenceMs=0,synthesisMs=0;
-        for (int64_t offset=0;offset<total;) {
+        // Replay one previous chunk without writing it to rebuild the overlap tail.
+        for (int64_t offset=restored>0 ? restored-stride : 0;offset<total;) {
             check(token); const auto prep=Clock::now();
             const int length=static_cast<int>(std::min<int64_t>(segment,total-offset));
             reader.clear(); reader.seekg(offset*4);
@@ -149,15 +180,22 @@ bool BandMixerSeparate(const char* model,const char* pcm,const char* directory,B
             inferenceMs+=ms(Clock::now()-infer); check(token);
             const auto synth=Clock::now(); synthesis.add(dsp.inverse(output.data(),normalization),length);
             const int count=std::min(stride,length);
-            for (int i=0;i<4;++i) { synthesis.write(i,count,writeBuffer.data()); files[i].write(reinterpret_cast<char*>(writeBuffer.data()),count*4); require(files[i].good(),"PCM 저장에 실패했습니다."); }
+            if (offset>=restored) {
+                for (int i=0;i<4;++i) {
+                    synthesis.write(i,count,writeBuffer.data()); files[i].write(reinterpret_cast<char*>(writeBuffer.data()),count*4);
+                    files[i].flush(); require(files[i].good(),"PCM 저장에 실패했습니다.");
+                }
+            }
             synthesis.advance(count); synthesisMs+=ms(Clock::now()-synth); offset+=count;
+            if (offset>restored) checkpoint.commit(offset);
             if (progress) progress(context,0.1+0.7*offset/total,"separating");
         }
         for (auto& f:files) { f.flush(); require(f.good(),"PCM 저장에 실패했습니다."); f.close(); }
+        }
         const auto flacStarted=Clock::now();
         for (int i=0;i<4;++i) {
             check(token); if (progress) progress(context,0.8+i*0.05,"writing");
-            const auto source=(root/(std::string(names[i])+".pcm")).string();
+            const auto source=checkpoint.pcm(i).string();
             const auto target=(root/(std::string(names[i])+".flac")).string();
             encode(source.c_str(),target.c_str(),token);
         }

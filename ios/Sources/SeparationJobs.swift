@@ -17,6 +17,7 @@ private let nativeProgress: @convention(c) (UnsafeMutableRawPointer?, Double, Un
     case "loading": detail = "음원 분리 준비 중"
     case "inferencing": detail = "음원 분리 중"
     case "writing": detail = "음원 저장 중"
+    case "resuming": detail = "이전 작업에서 이어서 음원 분리 중"
     default: detail = "음원 분리 중"
     }
     owner.report(step, detail, value)
@@ -24,7 +25,8 @@ private let nativeProgress: @convention(c) (UnsafeMutableRawPointer?, Double, Un
 
 enum SeparationWorker {
     static func run(source: SeparationSource, staging: URL, token: JobCancellation, downloadCache: YouTubeSourceCache? = nil,
-                    report: @escaping @Sendable (String, String, Double?) -> Void) async throws -> (String, Int64) {
+                    resumeRoot: URL? = nil,
+                    report: @escaping @Sendable (String, String, Double?) -> Void) async throws -> (String, Int64, URL) {
         let started = Date()
         let downloadStarted = Date()
         let input: URL, title: String
@@ -50,19 +52,21 @@ enum SeparationWorker {
         let decodeStarted = Date()
         let frames = try AudioFiles.decode(input, to: decoded, token: token)
         let decodeMs = Date().timeIntervalSince(decodeStarted) * 1000
+        let resume = SeparationResumeCache(root: resumeRoot ?? staging.appendingPathComponent("resume"))
+        let metadata = Bundle.main.resourceURL!.appendingPathComponent("models/model.json")
+        let checkpoint = try resume.prepare(decoded: decoded, modelMetadata: metadata, token: token)
         let progress = NativeProgressContext(token: token, report: report)
         report("separating", "음원 분리 중", 0.1)
         try token.check()
         try withExtendedLifetime(progress) {
             try AudioFiles.native { error, capacity in
-                BandMixerSeparate(model.path, decoded.path, staging.path, token.handle, nativeProgress,
+                BandMixerSeparate(model.path, decoded.path, staging.path, checkpoint.path, ProcessInfo.processInfo.physicalMemory, token.handle, nativeProgress,
                     Unmanaged.passUnretained(progress).toOpaque(), error, capacity)
             }
         }
         try token.check()
         for stem in ["vocals", "drums", "bass", "other"] {
             try AudioFiles.validateFlac(staging.appendingPathComponent("\(stem).flac"), frames: frames)
-            try FileManager.default.removeItem(at: staging.appendingPathComponent("\(stem).pcm"))
         }
         try FileManager.default.removeItem(at: decoded)
         try FileManager.default.removeItem(at: input)
@@ -71,7 +75,7 @@ enum SeparationWorker {
         timings["downloadMs"] = downloadMs; timings["decodeMs"] = decodeMs
         timings["totalMs"] = Date().timeIntervalSince(started) * 1000
         try JSONSerialization.data(withJSONObject: timings, options: [.prettyPrinted, .sortedKeys]).write(to: performance, options: .atomic)
-        return (title.isEmpty ? "알 수 없는 곡" : title, frames)
+        return (title.isEmpty ? "알 수 없는 곡" : title, frames, checkpoint)
     }
 }
 
@@ -82,7 +86,7 @@ final class SeparationJobs {
     private var source: SeparationSource?
     private var token: JobCancellation?
     private var worker: Task<Void, Never>?
-    private var operation: Task<(String, Int64), Error>?
+    private var operation: Task<(String, Int64, URL), Error>?
     private var backgroundTask: BGTask?
     private var backgroundRequested = false
     private var backgroundRegistered = false
@@ -92,6 +96,7 @@ final class SeparationJobs {
     private var statusValue = JobStatus()
     private var youtubeQueue = YouTubeSeparationQueue()
     private var queueItemID: String?
+    private let diagnostics = SeparationDiagnostics()
     var status: JobStatus {
         var value = statusValue
         let canAdd: Bool
@@ -105,7 +110,7 @@ final class SeparationJobs {
 
     init(library: LibraryStore) {
         self.library = library
-        if library.recoveredInterruptedJob { statusValue = JobStatus(stage: "cancelled", detail: "이전 미완료 작업을 정리했습니다. 원곡을 선택하거나 같은 유튜브 링크로 다시 시도해 주세요.") }
+        if library.recoveredInterruptedJob { statusValue = JobStatus(stage: "cancelled", detail: "이전 작업이 완료되지 않았습니다. 같은 음원을 다시 선택하면 보관된 완료 구간부터 이어서 처리합니다.") }
     }
     func registerBackgroundTask() {
         if #available(iOS 26.0, *) {
@@ -160,12 +165,13 @@ final class SeparationJobs {
         previousIdleSetting = UIApplication.shared.isIdleTimerDisabled
         UIApplication.shared.isIdleTimerDisabled = true
         statusValue = JobStatus(active: true, stage: "starting", detail: "분리 작업을 준비하고 있습니다.")
+        diagnostics.start()
         onChange?()
         if #available(iOS 26.0, *), backgroundRegistered {
             let request = BGContinuedProcessingTaskRequest(identifier: taskIdentifier, title: "BandMixer 음원 분리", subtitle: "유튜브·파일 음원을 4파트로 분리합니다.")
             request.strategy = .fail
             do { backgroundRequested = true; try BGTaskScheduler.shared.submit(request); return }
-            catch { backgroundRequested = false; statusValue.detail = "백그라운드 실행이 허용되지 않았습니다. 분리 중 화면을 유지해 주세요."; onChange?() }
+            catch { backgroundRequested = false; diagnostics.update(stage: "background-rejected", detail: error.localizedDescription); statusValue.detail = "백그라운드 실행이 허용되지 않았습니다. 분리 중 화면을 유지해 주세요."; onChange?() }
         } else { statusValue.detail = "이 기기에서는 분리 중 화면을 유지해 주세요."; onChange?() }
         beginWorker()
     }
@@ -177,10 +183,12 @@ final class SeparationJobs {
         continued.expirationHandler = { [weak self, weak continued] in
             Task { @MainActor in
                 guard let self, let continued, self.backgroundTask === continued else { return }
-                self.cancel(reason: "시스템이 백그라운드 작업을 중단했습니다. 중단 시점: \(self.statusValue.detail)")
+                self.diagnostics.note("background-expiration-or-user-stop")
+                self.cancel(reason: "백그라운드 작업이 만료되었거나 중단 요청을 받았습니다. 중단 시점: \(self.statusValue.detail)")
             }
         }
         statusValue.detail = "백그라운드 분리를 시작합니다. 시스템 상황에 따라 중단될 수 있습니다."
+        diagnostics.note("background-accepted")
         onChange?(); beginWorker()
     }
     private func beginWorker() {
@@ -193,9 +201,10 @@ final class SeparationJobs {
         } catch { try? FileManager.default.removeItem(at: staging); finish(id: id, success: false, detail: error.localizedDescription); return }
         let report: @Sendable (String, String, Double?) -> Void = { [weak self] stage, detail, fraction in
             Task { @MainActor in
-                guard let self, self.id == id, self.statusValue.active else { return }
+                guard let self, self.id == id, self.statusValue.active, self.stopReason == nil else { return }
                 self.statusValue = JobStatus(active: true, stage: stage,
                     detail: self.backgroundRequested ? detail : detail + " · 화면을 유지해 주세요.", progress: fraction)
+                self.diagnostics.update(stage: stage, detail: detail)
                 if #available(iOS 26.0, *), let task = self.backgroundTask as? BGContinuedProcessingTask {
                     if self.queueItemID != nil { self.updateQueueProgress(fraction ?? 0) }
                     else if let fraction { task.progress.completedUnitCount = max(task.progress.completedUnitCount, Int64(min(0.99, max(0, fraction)) * 1000)) }
@@ -205,8 +214,9 @@ final class SeparationJobs {
             }
         }
         let downloadCache = YouTubeSourceCache(root: library.downloads)
+        let resumeRoot = library.root.appendingPathComponent(".resume", isDirectory: true)
         let operation = Task.detached(priority: .userInitiated) {
-            try await SeparationWorker.run(source: source, staging: staging, token: token, downloadCache: downloadCache, report: report)
+            try await SeparationWorker.run(source: source, staging: staging, token: token, downloadCache: downloadCache, resumeRoot: resumeRoot, report: report)
         }
         self.operation = operation
         worker = Task { [weak self] in
@@ -219,12 +229,14 @@ final class SeparationJobs {
                 let detail = String(format: "4파트 FLAC 저장 완료 · 다운로드 %.1f초 · 분리 %.1f초 · 전체 %.1f초",
                     (timings["downloadMs"] as? Double ?? 0) / 1000, (timings["separationTotalMs"] as? Double ?? 0) / 1000, (timings["totalMs"] as? Double ?? 0) / 1000)
                 try self.library.register(id: id, title: result.0, duration: Double(result.1) / 44100, staging: staging)
+                try? FileManager.default.removeItem(at: result.2)
                 if case .youtube(let url) = source, let videoID = try? YouTubeDownload.videoID(url) { try? downloadCache.remove(videoID) }
                 self.finish(id: id, success: true, detail: detail, title: result.0)
                 self.onRegistered?(id)
             } catch {
                 try? FileManager.default.removeItem(at: staging)
                 var detail = self?.stopReason ?? error.localizedDescription
+                detail += " · 완료한 분리 구간이 있으면 같은 음원 재시도 시 이어서 처리합니다. 다른 곡을 처리하면 이전 이어하기 자료는 교체됩니다."
                 if case .youtube(let url) = source, let videoID = try? YouTubeDownload.videoID(url), downloadCache.contains(videoID) {
                     detail += " · 다운로드한 음원은 보관했습니다. 같은 링크로 다시 시도하면 다운로드 없이 분리합니다."
                 }
@@ -233,6 +245,7 @@ final class SeparationJobs {
         }
     }
     func didEnterBackground() {
+        diagnostics.note("entered-background")
         if statusValue.active && !backgroundRequested {
             cleanupTask = UIApplication.shared.beginBackgroundTask(withName: "BandMixer 작업 정리") { [weak self] in
                 Task { @MainActor in self?.endCleanupTime() }
@@ -240,10 +253,16 @@ final class SeparationJobs {
             cancel(reason: "백그라운드로 이동해 분리를 중단했습니다. 화면을 유지하고 다시 시도해 주세요.")
         }
     }
+    func didReceiveMemoryWarning() {
+        guard statusValue.active else { return }
+        diagnostics.memoryWarning()
+        cancel(reason: "기기의 메모리가 부족해 안전하게 작업을 중단했습니다. 다른 앱을 정리한 뒤 다시 시도해 주세요.")
+    }
     func cancel(reason: String = "작업을 취소했습니다.") {
         guard let id, statusValue.active else { return }
         if queueItemID != nil { youtubeQueue.pause() }
         stopReason = reason; token?.cancel(); operation?.cancel()
+        diagnostics.update(stage: "cancelling", detail: reason)
         statusValue.detail = "작업을 중단하고 임시 파일을 정리하고 있습니다."; onChange?()
         if worker == nil {
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: taskIdentifier)
@@ -253,6 +272,7 @@ final class SeparationJobs {
     private func finish(id: String, success: Bool, detail: String, title: String? = nil) {
         guard self.id == id else { return }
         let stopped = stopReason != nil
+        diagnostics.finish(outcome: stopped ? "cancelled" : (success ? "complete" : "failed"), detail: detail)
         let wasQueued = queueItemID != nil
         if let item = queueItemID {
             youtubeQueue.finish(item, state: stopped ? .cancelled : (success ? .complete : .failed), title: title, detail: detail)
@@ -267,6 +287,7 @@ final class SeparationJobs {
                     token = try JobCancellation(); source = .youtube(next.url)
                     self.id = UUID().uuidString; queueItemID = next.id
                     statusValue = JobStatus(active: true, stage: "starting", detail: "다음 음원을 준비하고 있습니다.")
+                    diagnostics.start()
                     updateQueueProgress(); onChange?()
                     let nextID = self.id
                     Task { @MainActor [weak self] in

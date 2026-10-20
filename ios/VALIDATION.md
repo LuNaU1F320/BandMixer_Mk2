@@ -122,3 +122,24 @@ Windows 샌드박스에서는 Git Bash의 프로세스 시작과 CMake/MSVC 디�
 - `package-unsigned.py`로 0.1.6/7 IPA 및 동봉 노트 생성. 51,315,397 bytes, SHA-256 `254a2d5faebccb3b20560f2897c5f46fd463870260243b48355d52806ce692b2`. CRC·모델 SHA·Mach-O 실행 권한 검사 통과.
 - 별도 Python ZIP/plist 검사로 최소18.0·iPhoneOS·device family [1,2]·아이콘 확인. URL 스킴/스타일 삽입 및 줄바꿈 정규화 후 번들 app.js/app.css/index.html/Bridge.js가 소스와 일치하고 큐 capability/renderer가 포함됐는지 확인. 동봉 `.md`와 번들 노트 바이트 일치 확인.
 - 기존 IPA는 보존했다. iLoader에서 기존과 같은 계정으로 재서명/덮어 설치한다. 실기기 큐/다운로드/추론/백그라운드 정책은 위 수동 검사로 남긴다.
+
+## 0.1.7 (8) 안정성 수정 — 2026-10-20
+
+- 제공받은 CPU 보고서는 0.1.6/7, footprint 1707.41 MB 및 `Action taken: none`을 기록했다. Jetsam 보고서의 BandMixer는 frontmost/active, `proc-thrashing`, rpages 109331 × 16384 = 1708.296875 MiB였다. 메모리 부담 근거이며 CPU 제한 강제 종료로 해석하지 않는다. 백그라운드 작업의 개별 실패 원인까지 확정하지 않는다. 개인 진단 원본은 저장소에 추가하지 않았다.
+- `python ios/scripts/check_inference_memory.py`: 격리된 Windows 프로세스, 실제 SCNet 모델, pinned ORT 1.17.1 CPU, 각 설정 2회 추론, 재사용 I/O 버퍼. baseline 1,852,743,680 bytes / 1.2448793, 1.309725초, 변경 설정 1,008,816,128 bytes / 2.1626398, 2.1974246초. 출력 최대 차이 0.00017547607421875, atol/rtol 2e-4 비교 통과. 보고서 `ios/build/inference-memory/comparison.json`. Windows RSS와 iOS phys_footprint를 같은 수치로 취급하지 않는다.
+- MSVC 14.51 /O2 /MD /utf-8 /fp:strict, ORT 1.17.1, 기존 검증된 FLAC 정적 라이브러리로 수정한 SeparationEngine.cpp와 engine_tests.cpp를 컴파일했다. 첫 로컬 링크 시도는 CRT 설정 불일치로 실패했고 /MD로 수정했다. 모델 경로 오타 시도도 실패 후 model.json의 실제 경로로 재실행했다. 소스/의존성 변경으로 우회하지 않았다.
+- `engine-tests-stability.exe <model.json의 모델> android/app/src/test/resources/scnet/input.pcm ios/build/native-tests/stability-inference`: 실제 모델 추론, 4파트 FLAC 왕복, 원본 길이 보존, 취소, 저장 실패 검사 PASS. 네 파트 PCM을 Android 공식 fixture와 비교해 각 최대 차이 1 확인. 새 WAV 파일은 생성하지 않았다.
+- 새 XCTest `testSeparationDiagnosticsSurvivesAndBoundsHistory`: 최근 32개 표본 제한, 경고/종료 기록, 이전 파일 보존과 running 표본 유지 검사 추가. Windows에 Swift/UIKit/Xcode가 없어 실행하지 않았다. Apple task_info 경로도 Windows 빌드 대상이 아니므로 iOS에서의 컴파일/값 확인은 남는다.
+- 시스템이 메모리 경고를 보내기 전에 종료할 수 있다. 메모리 표본은 5초/단계별 관측 최대이며 실제 순간 최대를 보장하지 않는다. running 상태로 파일이 끝나도 강제 종료/충돌/시스템 종료 중 정확한 원인은 별도 .ips로 판단한다.
+- 실기기 남은 검사: 같은 곡 전경 완주 및 phys_footprint 비교, 메모리 경고 시 현재 작업 취소/대기열 중단/다운로드 캐시 유지, 백그라운드 만료 후 Diagnostics 회수, 여러 곡 순차 처리. 새 IPA/실기기 성공으로 기록하지 않는다.
+
+## 0.1.7 후속 — 기기별 분기와 청크 이어하기
+
+- 사용자가 좋은 기기의 속도 유지, 낮은 사양 보호, 설치 용량 증가 제한, 가능하면 중단 후 이어하기를 요청했다. 전체 기기 보호 설정을 수정해 `usesMemoryProtection`의 물리 RAM ≤4GiB에만 보호 설정을 적용한다. 0(미확인)은 보호, >4GiB는 기존 4스레드/기본 arena·memory pattern·spinning 정책이다. 기준은 초기 보수적 선택이며 기기 전체 실측으로 확정한 값은 아니다.
+- `SeparationResumeCache`: decoded PCM+번들 모델 JSON의 스트리밍 SHA-256을 키로 최근 한 곡만 보존한다. `.pending`과 별개인 `.resume`이므로 기존 미완료 출력 정리와 분리된다. 정상 라이브러리 등록 후 해당 캐시를 제거하며 iCloud/기기 백업 대상에서 제외한다. 다른 곡 키를 준비하면 기존 미완료 캐시를 교체한다. 대기열 자체는 메모리 전용이며 자동 복원/재시작은 추가하지 않았다.
+- 네이티브 체크포인트 v1: 네 파트 PCM flush 후 offset/입력 길이/version을 atomic rename으로 교체한다. 재개 시 네 파일 길이/offset 정렬/version을 검증하고 미커밋 꼬리를 truncate한다. 앞 청크 하나를 재연산해 overlap tail을 복원한다. 전체 offset이면 추론 없이 FLAC만 재생성한다. 모델/입력 해시가 다른 자료는 재사용하지 않는다. 전원 손실·저장장치 손상 내구성까지 검증한 것은 아니다.
+- `checkpoint_tests.cpp`를 MSVC /MD /O2 /utf-8 /fp:strict 및 ORT 1.17.1/기존 FLAC 정적 라이브러리로 컴파일 후 `python ios/scripts/test_checkpoint.py ios/build/native-tests/checkpoint-tests.exe` 실행 PASS. 입력 929313 frames, 619164 frames 완료 뒤 `_Exit(33)`로 실제 프로세스 종료. 한 파트에 미커밋 꼬리를 추가 후 재실행했다. 재개 네 PCM은 처음부터 처리한 결과와 바이트 단위 동일, 완료 체크포인트는 inference=0 및 FLAC 바이트 동일, 3GiB/6GiB 정책 간 PCM 최대 차이 [1,1,1,1]. 결과 폴더 `ios/build/native-tests/checkpoint-875d8434c25e41cfb0a77110b9f80974`.
+- 수정한 engine_tests.cpp 재컴파일/실행 PASS: 0/4/6GiB 경계, 체크포인트 유효/짧은 파트/정렬 오류/미지원 버전, 실제 추론·FLAC 왕복·길이·취소·저장 실패. 처음 체크포인트 헤더의 `<string>` 누락 컴파일 오류는 해당 include를 추가해 수정했다.
+- Swift XCTest에 입력/모델 해시 구분, 같은 키 유지, 다른 키 교체 및 한 곡 보존 검사를 추가했다. Windows Swift/UIKit 부재로 실행하지 않았다. Swift 진단/캐시와 Apple task_info 경로는 Xcode 검사 필요.
+- 새 모델/의존성/대형 리소스 없음. IPA 크기는 미빌드로 미측정이다. 이어하기 PCM은 분당 42,336,000 bytes(약40.4MiB), 설치 파일과 별도 저장 공간이며 현재 처리 중 파일/완성 FLAC/다운로드 캐시의 사용량은 별도다.
+- 실기기 검사: Air 3와 XS 보호 모드 기록, 고RAM 기기 기존 모드 기록, 같은 곡 전경 완주·메모리, 홈/잠금 실패 후 수동 재시도, 프로세스 종료 후 같은 입력 재선택 복구, 정상 완료 후 .resume 제거. 기존 0.1.6 자료에 체크포인트가 소급 생성되지는 않는다.

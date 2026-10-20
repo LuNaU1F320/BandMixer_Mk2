@@ -14,6 +14,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         let configuration = UISceneConfiguration(name: "BandMixer", sessionRole: connectingSceneSession.role)
         configuration.delegateClass = SceneDelegate.self; return configuration
     }
+    func applicationDidReceiveMemoryWarning(_ application: UIApplication) {
+        model?.jobs.didReceiveMemoryWarning()
+    }
 }
 @MainActor
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
