@@ -31,6 +31,8 @@ int main(int argc,char** argv) {
         require(BandMixerSeparate(argv[1],argv[2],root.string().c_str(),checkpoint.string().c_str(),memory,token,progress,&stages,error,sizeof(error)),error);
         require(!stages.empty() && stages.front()=="loading","model setup stage must be reported before inference");
         require(std::find(stages.begin(),stages.end(),"inferencing")!=stages.end(),"inference stage must be distinguishable from decoding");
+        require(std::find(stages.begin(),stages.end(),"preparing-spectrum")!=stages.end(),"completed STFT work must report progress");
+        require(std::find(stages.begin(),stages.end(),"synthesizing")!=stages.end(),"completed inverse work must report progress");
         int stem=0;
         for (const auto* name:{"vocals","drums","bass","other"}) {
             auto flac=(root/(std::string(name)+".flac")).string(); auto decoded=(root/(std::string(name)+".decoded.pcm")).string();

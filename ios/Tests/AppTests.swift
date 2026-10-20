@@ -45,7 +45,7 @@ final class AppTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let diagnostics = SeparationDiagnostics(directory: directory)
         diagnostics.start()
-        for i in 0..<40 { diagnostics.update(stage: "step-\(i)", detail: "test") }
+        for i in 0..<40 { diagnostics.update(stage: "step-\(i)", detail: "test", progress: Double(i)/40) }
         diagnostics.memoryWarning()
         diagnostics.finish(outcome: "cancelled", detail: "memory warning")
         XCTAssertNil(diagnostics.writeError)
@@ -55,6 +55,13 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(record["outcome"] as? String, "cancelled")
         XCTAssertEqual(record["memoryWarnings"] as? Int, 1)
         XCTAssertEqual((record["samples"] as? [[String: Any]])?.count, 32)
+        let samples = try XCTUnwrap(record["samples"] as? [[String: Any]])
+        XCTAssertEqual(samples.last?["progressFraction"] as? Double, 0.975)
+        XCTAssertNotNil(samples.last?["secondsSinceProgress"])
+        XCTAssertNotNil(samples.last?["stageElapsedSeconds"])
+        let events = try XCTUnwrap(record["events"] as? [[String: Any]])
+        XCTAssertEqual(events.first?["event"] as? String, "start")
+        XCTAssertEqual(events.last?["event"] as? String, "finish")
         diagnostics.start()
         XCTAssertEqual(try Data(contentsOf: directory.appendingPathComponent("previous-job.json")), saved)
         let running = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])

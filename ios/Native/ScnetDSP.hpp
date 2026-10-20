@@ -59,7 +59,7 @@ public:
         for (int i = 0; i < segment; ++i)
             counts[i] = std::min(frames-1, (i+fftSize/2)/hop) - std::max(0, (i+fftSize/2-fftSize+hop)/hop) + 1;
     }
-    Normalization forward(const float* input, float* destination) {
+    Normalization forward(const float* input, float* destination, void (*progress)(void*, double) = nullptr, void* context = nullptr) {
         double sum = 0;
         constexpr int paddedLength = (frames-1)*hop;
         for (int ch = 0; ch < 2; ++ch) for (int frame = 0; frame < frames; ++frame) {
@@ -80,6 +80,8 @@ public:
                 spectrum[(ch*2+1)*plane+bin*frames+frame] = im;
                 sum += static_cast<double>(re)+im;
             }
+            if (progress && (frame % 32 == 31 || frame == frames-1))
+                progress(context, double(ch*frames+frame+1)/(2*frames));
         }
         const float mean = static_cast<float>(sum/inputFloats);
         double variance = 0;
@@ -88,7 +90,7 @@ public:
         for (int i = 0; i < inputFloats; ++i) destination[i] = (spectrum[i]-mean)/(std+1e-5f);
         return {mean, std};
     }
-    const float* inverse(const float* output, Normalization n) {
+    const float* inverse(const float* output, Normalization n, void (*progress)(void*, double) = nullptr, void* context = nullptr) {
         std::fill(waveform.begin(), waveform.end(), 0.f);
         if (n.mean == 0 && n.std == 0) return waveform.data();
         for (int stem = 0; stem < 4; ++stem) for (int ch = 0; ch < 2; ++ch) {
@@ -106,6 +108,8 @@ public:
                 transform(true);
                 const int start = frame*hop-fftSize/2;
                 for (int i = std::max(0, -start); i < std::min(fftSize, segment-start); ++i) channel[start+i] += complex[2*i];
+                if (progress && (frame % 32 == 31 || frame == frames-1))
+                    progress(context, double((stem*2+ch)*frames+frame+1)/(8*frames));
             }
             for (int i = 0; i < segment; ++i) channel[i] /= counts[i];
         }
@@ -116,6 +120,18 @@ class StemOverlapAdd {
     std::vector<float> window = std::vector<float>(segment), weights = std::vector<float>(segment);
     std::vector<float> sums = std::vector<float>(8*segment);
 public:
+    static constexpr int tailFrames = segment-stride, tailFloats = 9*tailFrames;
+    void copyTail(float* output) const {
+        std::copy_n(weights.data(),tailFrames,output);
+        for (int ch=0;ch<8;++ch) std::copy_n(sums.data()+ch*segment,tailFrames,output+(ch+1)*tailFrames);
+    }
+    bool restoreTail(const float* input) {
+        for (int i=0;i<tailFloats;++i) if (!std::isfinite(input[i]) || (i<tailFrames && input[i]<0)) return false;
+        std::fill(weights.begin(),weights.end(),0.f); std::fill(sums.begin(),sums.end(),0.f);
+        std::copy_n(input,tailFrames,weights.data());
+        for (int ch=0;ch<8;++ch) std::copy_n(input+(ch+1)*tailFrames,tailFrames,sums.data()+ch*segment);
+        return true;
+    }
     StemOverlapAdd() {
         for (int i = 0; i < segment; ++i) window[i] = std::min(1.f, std::min((i+1.f)/(segment-stride), (segment-i)*1.f/(segment-stride)));
     }

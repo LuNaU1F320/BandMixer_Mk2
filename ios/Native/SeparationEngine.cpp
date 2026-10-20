@@ -24,9 +24,30 @@ void require(bool condition, const char* message) { if (!condition) throw std::r
 void copyError(char* buffer, int capacity, const char* message) {
     if (capacity > 0) std::snprintf(buffer, static_cast<size_t>(capacity), "%s", message);
 }
+struct SeparationProgressState {
+    BandMixerProgress callback; void* context; double completed=0;
+    static void report(void* context, double fraction, const char* stage) {
+        auto& self=*static_cast<SeparationProgressState*>(context);
+        self.completed=std::max(self.completed,std::min(1.,std::max(0.,fraction)));
+        self.callback(self.context,self.completed,stage);
+    }
+};
+// Publish only completed work, at most twice a second within a DSP/encoding phase.
+struct SeparationProgressSlice {
+    BandMixerProgress progress; void* context; double start, width, floor; const char* stage;
+    std::chrono::steady_clock::time_point last{};
+    static void update(void* context, double fraction) {
+        auto& self=*static_cast<SeparationProgressSlice*>(context);
+        if (!self.progress) return;
+        const auto now=std::chrono::steady_clock::now();
+        if (fraction<1 && now-self.last<std::chrono::milliseconds(500)) return;
+        self.last=now;
+        self.progress(self.context,std::max(self.floor,self.start+self.width*fraction),self.stage);
+    }
+};
 struct EncoderDeleter { void operator()(FLAC__StreamEncoder* p) const { FLAC__stream_encoder_delete(p); } };
 struct DecoderDeleter { void operator()(FLAC__StreamDecoder* p) const { FLAC__stream_decoder_delete(p); } };
-void encode(const char* pcm, const char* target, BandMixerCancellation token) {
+void encode(const char* pcm, const char* target, BandMixerCancellation token, SeparationProgressSlice* progress = nullptr) {
     const auto bytes = std::filesystem::file_size(pcm);
     require(bytes > 0 && bytes%4 == 0, "PCM 길이가 올바르지 않습니다.");
     std::unique_ptr<FLAC__StreamEncoder, EncoderDeleter> e(FLAC__stream_encoder_new());
@@ -45,6 +66,7 @@ void encode(const char* pcm, const char* target, BandMixerCancellation token) {
         std::copy_n(raw.begin(),count*2,samples.begin());
         require(FLAC__stream_encoder_process_interleaved(e.get(),samples.data(),static_cast<unsigned>(count)),"FLAC 저장에 실패했습니다.");
         written += count;
+        if (progress) SeparationProgressSlice::update(progress,double(written)/(bytes/4));
     }
     require(FLAC__stream_encoder_finish(e.get()),"FLAC 마지막 블록 저장에 실패했습니다.");
 }
@@ -119,6 +141,8 @@ bool BandMixerSeparate(const char* model,const char* pcm,const char* directory,c
     using namespace bandmixer;
     using Clock=std::chrono::steady_clock;
     auto ms=[](Clock::duration d) { return std::chrono::duration<double,std::milli>(d).count(); };
+    SeparationProgressState progressState{progress,context};
+    if (progress) { progress=SeparationProgressState::report; context=&progressState; }
     try {
         check(token); const auto started=Clock::now();
         const auto bytes=std::filesystem::file_size(pcm);
@@ -163,8 +187,9 @@ bool BandMixerSeparate(const char* model,const char* pcm,const char* directory,c
             require(files[i].good(),"파트 파일을 열 수 없습니다.");
         }
         std::ifstream reader(pcm,std::ios::binary);
-        // Replay one previous chunk without writing it to rebuild the overlap tail.
-        for (int64_t offset=restored>0 ? restored-stride : 0;offset<total;) {
+        // Old/missing/corrupt tail caches retain the v1 replay path.
+        const bool restoredOverlap=restored>0 && checkpoint.restoreOverlap(restored,synthesis);
+        for (int64_t offset=restored>0 && !restoredOverlap ? restored-stride : restored;offset<total;) {
             check(token); const auto prep=Clock::now();
             const int length=static_cast<int>(std::min<int64_t>(segment,total-offset));
             reader.clear(); reader.seekg(offset*4);
@@ -172,14 +197,20 @@ bool BandMixerSeparate(const char* model,const char* pcm,const char* directory,c
             require(reader.gcount()==length*4,"원곡 PCM 읽기에 실패했습니다.");
             std::fill(input.begin(),input.end(),0);
             for (int i=0;i<length;++i) { input[i]=raw[2*i]/32768.f; input[segment+i]=raw[2*i+1]/32768.f; }
-            auto normalization=dsp.forward(input.data(),spec.data()); preparationMs+=ms(Clock::now()-prep);
+            const int count=std::min(stride,length);
+            const double base=0.1+0.7*offset/total, width=0.7*count/total, floor=0.1+0.7*restored/total;
+            SeparationProgressSlice preparation{progress,context,base,0.1*width,floor,"preparing-spectrum"};
+            auto normalization=dsp.forward(input.data(),spec.data(),SeparationProgressSlice::update,&preparation);
+            preparationMs+=ms(Clock::now()-prep);
             check(token); const auto infer=Clock::now();
-            if (progress) progress(context,0.1+0.7*offset/total,"inferencing");
+            if (progress) progress(context,std::max(floor,base+0.1*width),"inferencing");
             if (normalization.mean!=0 || normalization.std!=0)
                 session.Run(cancellation(token).run,inputs,&inputTensor,1,outputs,&outputTensor,1);
             inferenceMs+=ms(Clock::now()-infer); check(token);
-            const auto synth=Clock::now(); synthesis.add(dsp.inverse(output.data(),normalization),length);
-            const int count=std::min(stride,length);
+            const auto synth=Clock::now();
+            if (progress) progress(context,std::max(floor,base+0.85*width),"synthesizing");
+            SeparationProgressSlice inverse{progress,context,base+0.85*width,0.14*width,floor,"synthesizing"};
+            synthesis.add(dsp.inverse(output.data(),normalization,SeparationProgressSlice::update,&inverse),length);
             if (offset>=restored) {
                 for (int i=0;i<4;++i) {
                     synthesis.write(i,count,writeBuffer.data()); files[i].write(reinterpret_cast<char*>(writeBuffer.data()),count*4);
@@ -187,7 +218,7 @@ bool BandMixerSeparate(const char* model,const char* pcm,const char* directory,c
                 }
             }
             synthesis.advance(count); synthesisMs+=ms(Clock::now()-synth); offset+=count;
-            if (offset>restored) checkpoint.commit(offset);
+            if (offset>restored) checkpoint.commit(offset,&synthesis);
             if (progress) progress(context,0.1+0.7*offset/total,"separating");
         }
         for (auto& f:files) { f.flush(); require(f.good(),"PCM 저장에 실패했습니다."); f.close(); }
@@ -197,7 +228,8 @@ bool BandMixerSeparate(const char* model,const char* pcm,const char* directory,c
             check(token); if (progress) progress(context,0.8+i*0.05,"writing");
             const auto source=checkpoint.pcm(i).string();
             const auto target=(root/(std::string(names[i])+".flac")).string();
-            encode(source.c_str(),target.c_str(),token);
+            SeparationProgressSlice encoding{progress,context,0.8+i*0.05,0.05,0.8+i*0.05,"writing"};
+            encode(source.c_str(),target.c_str(),token,&encoding);
         }
         std::ofstream timings(root/"performance.json");
         timings << "{\"model\":\"scnet\",\"sessionMs\":"<<sessionMs<<",\"inputPreparationMs\":"<<preparationMs

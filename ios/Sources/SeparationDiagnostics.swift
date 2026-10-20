@@ -12,6 +12,9 @@ final class SeparationDiagnostics {
         var footprintBytes: UInt64
         var applicationState: Int
         var thermalState: Int
+        var progressFraction: Double?
+        var secondsSinceProgress: Double
+        var stageElapsedSeconds: Double
     }
     private struct Record: Codable {
         var version: String
@@ -23,12 +26,16 @@ final class SeparationDiagnostics {
         var observedPeakBytes: UInt64 = 0
         var memoryWarnings = 0
         var samples: [Sample] = []
+        var events: [Sample] = []
     }
     private let directory: URL
     private var record: Record?
     private var stage = ""
     private var detail = ""
     private var timer: Timer?
+    private var progressFraction: Double?
+    private var lastProgressDate = Date()
+    private var stageStarted = Date()
     private(set) var writeError: String?
 
     init(directory: URL? = nil) {
@@ -44,10 +51,11 @@ final class SeparationDiagnostics {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: directory.path)
             if FileManager.default.fileExists(atPath: file.path) {
-                try Data(contentsOf: file).write(to: directory.appendingPathComponent("previous-job.json"), options: .atomic)
+                try Data(contentsOf: file).write(to: directory.appendingPathComponent("previous-job.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             }
         } catch { writeError = error.localizedDescription }
-        stage = "starting"; detail = ""
+        stage = "starting"; detail = ""; progressFraction = nil
+        lastProgressDate = Date(); stageStarted = lastProgressDate
         record = Record(version: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") ?? ""))",
                         started: Date(), updated: Date(), outcome: "running",
                         physicalMemoryBytes: ProcessInfo.processInfo.physicalMemory,
@@ -58,8 +66,12 @@ final class SeparationDiagnostics {
         }
         RunLoop.main.add(timer, forMode: .common); self.timer = timer
     }
-    func update(stage: String, detail: String) {
+    func update(stage: String, detail: String, progress: Double? = nil) {
         let changed = self.stage != stage
+        if let progress, progress.isFinite, progress > (progressFraction ?? -1) {
+            progressFraction = min(1, max(0, progress)); lastProgressDate = Date()
+        }
+        if changed { stageStarted = Date() }
         self.stage = stage; self.detail = detail
         if changed { sample(event: "stage") }
     }
@@ -79,9 +91,17 @@ final class SeparationDiagnostics {
         guard var record else { return }
         let footprint = BandMixerMemoryFootprint()
         record.updated = Date(); record.observedPeakBytes = max(record.observedPeakBytes, footprint)
-        record.samples.append(Sample(date: record.updated, event: event, stage: stage, detail: detail,
+        let sample = Sample(date: record.updated, event: event, stage: stage, detail: detail,
             footprintBytes: footprint, applicationState: UIApplication.shared.applicationState.rawValue,
-            thermalState: ProcessInfo.processInfo.thermalState.rawValue))
+            thermalState: ProcessInfo.processInfo.thermalState.rawValue, progressFraction: progressFraction,
+            secondsSinceProgress: max(0, record.updated.timeIntervalSince(lastProgressDate)),
+            stageElapsedSeconds: max(0, record.updated.timeIntervalSince(stageStarted)))
+        record.samples.append(sample)
+        // Keep lifecycle evidence even when regular samples replace the start of a long job.
+        if event != "sample" && event != "stage" {
+            record.events.append(sample)
+            if record.events.count > 16 { record.events.removeFirst(record.events.count - 16) }
+        }
         if record.samples.count > 32 { record.samples.removeFirst(record.samples.count - 32) }
         self.record = record
         do {

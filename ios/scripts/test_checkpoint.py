@@ -1,6 +1,7 @@
 """Exercise real process interruption, PCM rollback and SCNet overlap recovery on a host."""
 import argparse
 import json
+import shutil
 from pathlib import Path
 import subprocess
 import uuid
@@ -36,7 +37,21 @@ assert version == 1 and frames == total and offset == stride * 2
 # Simulate a write to one stem that never reached the next commit marker.
 with (checkpoint / "0.pcm").open("ab") as file:
     file.write(b"uncommitted tail")
-run("resumed", "resume-cache")
+# Missing, corrupt and mismatched tail files must retain the compatible replay path.
+for kind in ("missing", "corrupt", "stale"):
+    alternate = directory / (kind + "-cache")
+    shutil.copytree(checkpoint, alternate)
+    tail = alternate / "overlap"
+    if kind == "missing":
+        tail.unlink()
+    else:
+        data = bytearray(tail.read_bytes())
+        data[32 if kind == "corrupt" else 16] ^= 1
+        tail.write_bytes(data)
+    run(kind, kind + "-cache", "replay-three")
+    for index in range(4):
+        assert (directory / "baseline-cache" / f"{index}.pcm").read_bytes() == (alternate / f"{index}.pcm").read_bytes()
+run("resumed", "resume-cache", "resume-two")
 for index in range(4):
     assert (directory / "baseline-cache" / f"{index}.pcm").read_bytes() == (checkpoint / f"{index}.pcm").read_bytes()
 run("encode-only", "resume-cache", "encode-only")
@@ -51,6 +66,7 @@ for index in range(4):
     delta = int(np.max(np.abs(new - old))); assert delta <= 2
     deltas.append(delta)
 print(json.dumps({"result": "PASS", "scope": "host real SCNet; not iOS process-kill or background proof",
-    "frames": total, "committed_at_interruption": offset, "resume_pcm": "byte-identical",
+    "frames": total, "committed_at_interruption": offset, "resume_pcm": "byte-identical; only remaining chunks inferred",
+    "legacy_corrupt_stale_overlap": "byte-identical via one-chunk replay",
     "completed_checkpoint": "encode-only FLAC byte-identical", "profile_pcm_max_deltas": deltas,
     "directory": str(directory)}))

@@ -99,6 +99,7 @@ final class SeparationJobs {
     private var queueItemID: String?
     private var batchFailures = Set<String>()
     private let diagnostics = SeparationDiagnostics()
+    private let progressUnitsPerSong: Int64 = 1_000_000
     var status: JobStatus {
         var value = statusValue
         let canAdd: Bool
@@ -190,8 +191,8 @@ final class SeparationJobs {
     }
     private func updateQueueProgress(_ fraction: Double = 0) {
         if #available(iOS 26.0, *), let task = backgroundTask as? BGContinuedProcessingTask, queueItemID != nil {
-            task.progress.totalUnitCount = Int64(max(1, youtubeQueue.items.count)) * 1000
-            task.progress.completedUnitCount = min(task.progress.totalUnitCount, max(task.progress.completedUnitCount, Int64(youtubeQueue.finishedCount) * 1000 + Int64(min(0.99, max(0, fraction)) * 1000)))
+            task.progress.totalUnitCount = Int64(max(1, youtubeQueue.items.count)) * progressUnitsPerSong
+            task.progress.completedUnitCount = min(task.progress.totalUnitCount, max(task.progress.completedUnitCount, Int64(youtubeQueue.finishedCount) * progressUnitsPerSong + Int64(min(0.99, max(0, fraction)) * Double(progressUnitsPerSong))))
         }
     }
     func start(_ source: SeparationSource) throws {
@@ -218,7 +219,7 @@ final class SeparationJobs {
         guard statusValue.active, backgroundRequested, worker == nil, token.map({ !BandMixerIsCancelled($0.handle) }) == true else { task.setTaskCompleted(success: false); return }
         guard #available(iOS 26.0, *), let continued = task as? BGContinuedProcessingTask else { task.setTaskCompleted(success: false); backgroundRequested = false; beginWorker(); return }
         backgroundTask = continued
-        continued.progress.totalUnitCount = queueItemID == nil ? 1000 : Int64(max(1, youtubeQueue.items.count)) * 1000
+        continued.progress.totalUnitCount = queueItemID == nil ? progressUnitsPerSong : Int64(max(1, youtubeQueue.items.count)) * progressUnitsPerSong
         continued.expirationHandler = { [weak self, weak continued] in
             Task { @MainActor in
                 guard let self, let continued, self.backgroundTask === continued else { return }
@@ -248,10 +249,10 @@ final class SeparationJobs {
                 guard let self, self.id == id, self.statusValue.active, self.stopReason == nil else { return }
                 self.statusValue = JobStatus(active: true, stage: stage,
                     detail: self.backgroundRequested ? detail : detail + " · 화면을 유지해 주세요.", progress: fraction)
-                self.diagnostics.update(stage: stage, detail: detail)
+                self.diagnostics.update(stage: stage, detail: detail, progress: fraction)
                 if #available(iOS 26.0, *), let task = self.backgroundTask as? BGContinuedProcessingTask {
                     if self.queueItemID != nil { self.updateQueueProgress(fraction ?? 0) }
-                    else if let fraction { task.progress.completedUnitCount = max(task.progress.completedUnitCount, Int64(min(0.99, max(0, fraction)) * 1000)) }
+                    else if let fraction { task.progress.completedUnitCount = max(task.progress.completedUnitCount, Int64(min(0.99, max(0, fraction)) * Double(self.progressUnitsPerSong))) }
                     task.updateTitle("BandMixer 음원 분리", subtitle: detail)
                 }
                 self.onChange?()
