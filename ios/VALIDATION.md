@@ -205,3 +205,11 @@ Windows 샌드박스에서는 Git Bash의 프로세스 시작과 CMake/MSVC 디�
 - CUA 프리뷰에서 834x1112 세로로 열기→곡 선택 한 번→제목/선택 변경과 expanded 유지, 1112x834 가로 회전·나란한 배치, 메뉴 클릭 닫기→세로 회전→재열기, 320x640 라이브러리 버튼/목록 표시 확인. Screenshot ios/build/preview-library-020-landscape.png 및 preview-library-020-portrait.png. 첫 localhost 프리뷰는 서버 중지/소켓 제한 및 서버 응답 대기로 실패했고, 해당 작업의 로컬 서버를 127.0.0.1에 로그 리디렉션해 재실행 후 HTTP200/실제 브라우저 표시를 확인했다.
 - node android/tools/test-web.cjs, node ios/scripts/test_bridge.cjs, node --check ios/preview/mock.js 및 preview.js, python ios/scripts/prepare.py, git diff --check PASS. XCTest testRetryRecoversMissingYouTubeArtworkWithoutDownloadingAudio 추가: 주입한 이미지 요청으로 오디오 보존/캐시 커버 저장/다음 복원 재사용 검사. Windows UIKit/Xcode 부재로 XCTest·Swift 컴파일은 미실행.
 - iPad 실기기 회전/앱 복귀와 실제 중단 후 커버는 미검증. 새 IPA는 미생성이고 현재 설치 파일은0.1.9이다. 커밋·push·Actions 빌드는 이번 수정 요청에서 실행하지 않았다. 기존 완성 곡의 커버 자동 소급은 추가하지 않았다.
+
+## 0.1.10 (11) 설치 빌드 — 2026-10-21
+
+- 한 줄 헤더 수정 후 사용자 ‘ㄱ’ 진행 승인에 따라 `2e0796b` 커밋·push하고 설치 전용 Actions를 한 번 실행. [39503632680](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39503632680) head SHA 일치, build job 3분 15초 성공. artifact `ios-build-26-1` 다운로드 완료 후 package-unsigned.py 포장.
+- 로그 Swift 큐 CLI·웹/브리지 PASS, ring/gains/cursor/overlap/silence PASS, DSP288 points/inverse delta7.450580596923828e-08 PASS, ARCHIVE SUCCEEDED 확인. 커버 복구 Swift 코드의 기기용 컴파일 통과. build_only=true/upload_testflight=false/youtube_smoke=false. 시뮬레이터 XCTest·유튜브 네트워크·TestFlight는 미실행.
+- IPA `ios/build/free-device-test/BandMixer-0.1.10-test-unsigned.ipa`, 51,373,093 bytes, SHA-256 `412e5c420a638b155096e98eb8647bed4943eecb641a022a62368dfb35496f2d`. ZIP CRC·모델 SHA·Mach-O0755 확인. 별도 ZIP/plist로 0.1.10/11·최소18.0·iPhoneOS·family[1,2]·아이콘·문서 공유=true 확인.
+- 공유 JS/CSS/HTML은 URL/스타일 변환·줄바꿈 정규화 후 소스 일치, iOS 한 줄 헤더 CSS/Bridge와 동봉 노트 일치. 모델 JSON/ONNX는 이전과 바이트 동일. IPA +9,816 bytes, 압축 해제 payload73,455,844 bytes(+20,967). Actions 이력26건=성공11/실패10/취소5. 이전 IPA 보존.
+- 최종 한 줄 헤더 프리뷰 스크린샷은 ios/build/preview-library-header-020.png. 세줄·제목·곡 수 가로/세로 한 줄 표시를 확인했다. 실제 iPad 커버 복구/선택 유지/메뉴·회전·복귀는 미검증. 같은 계정으로 iLoader 덮어 설치해 확인한다.

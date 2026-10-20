@@ -7,7 +7,7 @@ Swift·WKWebView와 C++ 오디오 코어를 사용하는 iPhone·iPad 공용 앱
 | iPhone XS · iOS 18 | 전경 처리, 자동 잠금 방지, 실제 백그라운드 진입 시 취소 | 백그라운드 재생 |
 | iPad Air 3 · iPadOS 26.7 | `BGContinuedProcessingTask` CPU 처리, 시스템 거절 시 전경 전환 | 백그라운드 재생 |
 
-**최신 개인 설치 파일은 0.1.9 (10)입니다.** `ios/build/free-device-test/BandMixer-0.1.9-test-unsigned.ipa`를 iLoader에서 같은 계정으로 재서명해 덮어 설치합니다. 같은 이름의 `.md` 동봉 노트도 제공합니다. [설치 전용 실행 39472465052](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39472465052), 소스 `c15709c`: Swift 큐 CLI·기기용 Archive·브리지·웹·네이티브 DSP·IPA 검사 성공. 시뮬레이터 XCTest·유튜브 네트워크·TestFlight 생략. 실제 전후처리/저장 진행 보고·중첩 상태 복원으로 재시도 비용 절감·진단 기록 보강을 포함합니다. 모델은 동일하고 IPA는 0.1.8보다 5,003 bytes 증가했습니다. 실제 잠금 상태의 중단 빈도와 재시도는 설치 후 확인해야 합니다. 전체 이력은 [PATCH_NOTES.md](PATCH_NOTES.md)를 참고하세요.
+**최신 개인 설치 파일은 0.1.10 (11)입니다.** `ios/build/free-device-test/BandMixer-0.1.10-test-unsigned.ipa`를 iLoader에서 같은 계정으로 재서명해 덮어 설치합니다. 같은 이름의 `.md` 동봉 노트도 제공합니다. [설치 전용 실행 39503632680](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39503632680), 소스 `2e0796b`: Swift 큐 CLI·기기용 Archive·브리지·웹·네이티브 DSP·IPA 검사 성공. 시뮬레이터 XCTest·유튜브 네트워크·TestFlight 생략. 재시도 썸네일 복구, 곡 선택 시 라이브러리 유지, 세줄 버튼·제목·곡 수 한 줄 배치와 창 닫기 X 제거를 포함합니다. 모델은 동일하며 IPA는 이전보다 9,816 bytes 증가했습니다. 실제 iPad 썸네일 복구·회전·앱 복귀는 설치 후 확인해야 합니다. 전체 이력은 [PATCH_NOTES.md](PATCH_NOTES.md)를 참고하세요.
 
 **아이콘을 적용한 0.1.1 (2)는 Actions 실행 [39185740468](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39185740468)에서 iOS 18·26 시뮬레이터 검사와 서명 없는 기기용 Archive를 통과했습니다.** 각 OS에서 웹/브리지, 실제 SCNet·FLAC·Android 기준 비교, 라이브러리 복구, 설정과 URL 검사를 통과했습니다. 이 실행은 유튜브 네트워크 검사를 명시적으로 생략했습니다. 별도 GitHub 검사에서는 YouTube가 봇 확인을 요구해 거절했으나, 사용자는 기존 버전에서도 기기의 유튜브 처리가 동작한다고 확인했습니다. 사용자 확인과 자동 검사 결과를 구분합니다. Apple 배포 서명·TestFlight 및 두 기기의 백그라운드 상세 검사는 미검증입니다. 상세 결과는 [VALIDATION.md](VALIDATION.md)에 기록합니다.
 
