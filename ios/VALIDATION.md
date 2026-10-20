@@ -185,3 +185,13 @@ Windows 샌드박스에서는 Git Bash의 프로세스 시작과 CMake/MSVC 디�
 - engine_tests.cpp/SeparationEngine.cpp 재컴파일 및 engine-tests-stability.exe <고정 모델> android/app/src/test/resources/scnet/input.pcm ios/build/native-tests/background-019-inference PASS: 실제 추론, 새 DSP 단계 보고, 네 FLAC 왕복/길이/취소/저장 실패. Android reference PCM과 직접 NumPy 비교 최대 차이 네 파트 모두1. 새 WAV 출력 없음.
 - node android/tools/test-web.cjs, node ios/scripts/test_bridge.cjs, python ios/scripts/prepare.py 및 git diff --check PASS. Diagnostics XCTest에 진행률/단계 경과/최근 표본과 시작·종료 이벤트 별도 보존 검사를 추가했다. Windows UIKit/Xcode 부재로 Swift XCTest와 iOS 컴파일은 미실행. 모델/의존성 추가 없음. IPA 용량은 미빌드로 미측정이다.
 - 실기기 남은 검사: 같은 곡 전경/잠금 비교, 시스템 중단 후 재시도 시 resuming 뒤 즉시 다음 청크 실행, Diagnostics의 events/progressFraction/secondsSinceProgress/stageElapsedSeconds 비교, 여러 차례 중단 후 최종 길이/청취. 이번 호스트 결과로 iPad 백그라운드 종료 빈도가 줄었다고 기록하지 않는다. 커밋·push·Actions·IPA 생성은 이번 요청에서 실행하지 않았다.
+
+## 0.1.9 (10) 설치 빌드 — 2026-10-21
+
+- 사용자의 ‘빌드 ipa까지’ 요청에 따라 현재 변경을 `c15709c`로 커밋·push하고 설치 전용 Actions를 한 번 실행했다. [39472465052](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39472465052) head SHA 일치, build job 2분 55초 성공. artifact `ios-build-25-1` 다운로드 완료 후 package-unsigned.py로 포장.
+- 로그 Swift 큐 CLI PASS, 웹/브리지 PASS, ring/gains/cursor/overlap/silence PASS, DSP 288 points/inverse delta 7.450580596923828e-08 PASS, ARCHIVE SUCCEEDED 확인. 새 Swift 진단 필드/정밀 BG progress와 C++ DSP/중첩 저장의 기기용 컴파일 통과. 앞서 실행한 Windows 실제 모델 복구 검사와 구분한다.
+- build_only=true, upload_testflight=false, youtube_smoke=false. 시뮬레이터 XCTest·유튜브 네트워크·TestFlight 미실행. 성공 빌드로 실기기 잠금/시스템 종료 정책을 검증했다고 기록하지 않는다.
+- IPA `ios/build/free-device-test/BandMixer-0.1.9-test-unsigned.ipa`: 51,363,277 bytes, SHA-256 `287e402b6a3c9541955ac033703b9c0ad9af19bad9e2abb8d120513798c037bd`. ZIP CRC·모델 SHA·Mach-O 0755 검사 통과.
+- 별도 ZIP/plist 검사: 0.1.9/10·최소18.0·iPhoneOS·family [1,2]·아이콘·문서 공유=true. 공유 JS/CSS/HTML은 URL/스타일 변환 및 줄바꿈 정규화 후 소스 일치, iOS Layout.css/Bridge.js와 동봉 노트도 일치. 이전 모델 JSON/ONNX 바이트 동일.
+- 0.1.8 대비 IPA +5,003 bytes, 압축 해제 payload 73,434,877 bytes(+3,964). 기존 IPA 보존. Actions 이력 재확인 25건=성공10/실패10/취소5.
+- 같은 계정으로 iLoader 덮어 설치. 실기기 남은 검사: 같은 곡 전경/잠금 처리, 시스템 중단 후 버튼 재시도 비용, 최종 길이/청취, Diagnostics events/progressFraction/secondsSinceProgress/stageElapsedSeconds 회수. 첫 추론 완료 전 종료나 고정 추론 내부 진행률 공백은 계속 제한이다.
