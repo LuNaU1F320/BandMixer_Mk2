@@ -110,6 +110,15 @@ Windows 샌드박스에서는 Git Bash의 프로세스 시작과 CMake/MSVC 디�
 - iOS 26은 한 배치에 한 BGContinuedProcessingTask를 유지하고 배치 완료/중단 때만 종료한다. 완료한 곡 수와 현재 곡 진행률로 시스템 진행을 갱신한다. 전경 처리의 실제 백그라운드 진입은 취소·큐 중단이며 일시 비활성화만으로 취소하지 않는다.
 - Windows 실행: `node android/tools/test-web.cjs` (큐 기능 opt-in, 추가 버튼, 대기 제거, 실행 항목 보호, 진행 콜백의 DOM 재생성 방지, 중단 후 다시 시작 표시, 기존 Android 단일 작업 유지), `node ios/scripts/test_bridge.cjs`, 프리뷰 JS 문법 검사, prepare.py, git diff --check 통과.
 - 브라우저 프리뷰: textarea에 3개 링크 일괄 추가, 가상 작업의 순차 전환, 중단 후 남은 대기 링크, 대기 항목 제거, 다시 시작 확인. 프리뷰는 다운로드·추론·iOS BGTask를 실행하지 않는다.
-- `Tests/QueueChecks.swift`를 추가하고 prepare.py의 macOS 경로에서 실제 Swift 큐 모델과 함께 컴파일/실행하도록 연결했다. FIFO/단일 실행/진행 중 추가/실패 후 다음/중단/재시작/제거/늦은 완료 콜백/스냅샷 검사를 포함한다. Windows에 Swift/Xcode가 없어 아직 실행하지 않았다.
+- `Tests/QueueChecks.swift`를 추가하고 prepare.py의 macOS 경로에서 실제 Swift 큐 모델과 함께 컴파일/실행하도록 연결했다. FIFO/단일 실행/진행 중 추가/실패 후 다음/중단/재시작/제거/늦은 완료 콜백/스냅샷 검사를 포함한다. Windows에서는 실행하지 않았고, 아래 macOS Actions에서 실제 컴파일/실행해 통과했다.
 - 이전 커밋·push 시도는 자동 승인 검토에서 명시적 승인 부재로 차단됐다. 이후 사용자가 ‘IPA까지 진행해보자’ 및 ‘커밋·push 후 설치 빌드 실행’으로 승인해 설치 전용 빌드를 진행한다.
 - 실기기 남은 검사: 짧은 링크 2~3개 순차 다운로드/분리/등록, 중간 추가·제거, 접근 불가 링크 이후 다음 곡 진행, 사용자/시스템 취소와 복귀/재시작, 실패 후 다운로드 캐시 재사용. 백그라운드에서 전체 큐가 완료되는 것은 보장하지 않는다.
+
+## 0.1.6 (7) 설치 빌드 — 2026-10-20
+
+- 사용자의 명시적 커밋·push·설치 빌드 승인 후 `d0809bb`를 push했다. [39398539311](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39398539311): build job 2분 53초 성공, `ios-build-22-1` 다운로드 완료.
+- 로그에서 `PASS Swift YouTube queue FIFO / exclusive worker / append / failure / cancel / resume / remove / stale completion / snapshot`, 웹·브리지 PASS, native ring/gains/cursor/overlap/silence PASS, DSP 288 points 및 inverse delta 7.450580596923828e-08 PASS, `ARCHIVE SUCCEEDED` 확인.
+- 설치 전용 옵션으로 시뮬레이터 XCTest·유튜브 네트워크·TestFlight는 실행하지 않았다. 실제 모델 추론을 이번 빌드에서 실행했다고 기록하지 않는다.
+- `package-unsigned.py`로 0.1.6/7 IPA 및 동봉 노트 생성. 51,315,397 bytes, SHA-256 `254a2d5faebccb3b20560f2897c5f46fd463870260243b48355d52806ce692b2`. CRC·모델 SHA·Mach-O 실행 권한 검사 통과.
+- 별도 Python ZIP/plist 검사로 최소18.0·iPhoneOS·device family [1,2]·아이콘 확인. URL 스킴/스타일 삽입 및 줄바꿈 정규화 후 번들 app.js/app.css/index.html/Bridge.js가 소스와 일치하고 큐 capability/renderer가 포함됐는지 확인. 동봉 `.md`와 번들 노트 바이트 일치 확인.
+- 기존 IPA는 보존했다. iLoader에서 기존과 같은 계정으로 재서명/덮어 설치한다. 실기기 큐/다운로드/추론/백그라운드 정책은 위 수동 검사로 남긴다.

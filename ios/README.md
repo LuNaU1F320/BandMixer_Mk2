@@ -7,7 +7,7 @@ Swift·WKWebView와 C++ 오디오 코어를 사용하는 iPhone·iPad 공용 앱
 | iPhone XS · iOS 18 | 전경 처리, 자동 잠금 방지, 실제 백그라운드 진입 시 취소 | 백그라운드 재생 |
 | iPad Air 3 · iPadOS 26.7 | `BGContinuedProcessingTask` CPU 처리, 시스템 거절 시 전경 전환 | 백그라운드 재생 |
 
-**최신 개인 설치 파일은 0.1.5 (6)입니다.** `ios/build/free-device-test/BandMixer-0.1.5-test-unsigned.ipa`를 iLoader에서 같은 계정으로 재서명해 덮어 설치합니다. 같은 이름의 `.md` 패치 노트도 제공합니다. [설치 전용 실행 39248720935](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39248720935), 소스 `c2850c7`: Swift 기기용 Archive·브리지·공유 웹·네이티브 DSP·IPA 검사 성공. 시뮬레이터·유튜브 네트워크·TestFlight는 생략했습니다. 가로 복귀 너비 보정과 사이드바 전환 밀림 수정을 포함하며 실제 iPad 복귀는 설치 후 확인해야 합니다. 잠금 화면 재생 컨트롤은 미포함입니다. 전체 이력은 [PATCH_NOTES.md](PATCH_NOTES.md)를 참고하세요.
+**최신 개인 설치 파일은 0.1.6 (7)입니다.** `ios/build/free-device-test/BandMixer-0.1.6-test-unsigned.ipa`를 iLoader에서 같은 계정으로 재서명해 덮어 설치합니다. 같은 이름의 `.md` 패치 노트도 제공합니다. [설치 전용 실행 39398539311](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39398539311), 소스 `d0809bb`: Swift 큐 모델·기기용 Archive·브리지·공유 웹·네이티브 DSP·IPA 검사 성공. 시뮬레이터·유튜브 네트워크·TestFlight는 생략했습니다. 유튜브 순차 대기열과 기존 가로 복귀 보정을 포함합니다. 실제 기기 큐·백그라운드 동작은 설치 후 확인해야 합니다. 잠금 화면 재생 컨트롤은 미포함입니다. 전체 이력은 [PATCH_NOTES.md](PATCH_NOTES.md)를 참고하세요.
 
 **아이콘을 적용한 0.1.1 (2)는 Actions 실행 [39185740468](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39185740468)에서 iOS 18·26 시뮬레이터 검사와 서명 없는 기기용 Archive를 통과했습니다.** 각 OS에서 웹/브리지, 실제 SCNet·FLAC·Android 기준 비교, 라이브러리 복구, 설정과 URL 검사를 통과했습니다. 이 실행은 유튜브 네트워크 검사를 명시적으로 생략했습니다. 별도 GitHub 검사에서는 YouTube가 봇 확인을 요구해 거절했으나, 사용자는 기존 버전에서도 기기의 유튜브 처리가 동작한다고 확인했습니다. 사용자 확인과 자동 검사 결과를 구분합니다. Apple 배포 서명·TestFlight 및 두 기기의 백그라운드 상세 검사는 미검증입니다. 상세 결과는 [VALIDATION.md](VALIDATION.md)에 기록합니다.
 

@@ -12,7 +12,7 @@
 - iOS 26은 사용자 요청 큐를 하나의 연속 백그라운드 작업으로 처리합니다. 시스템 중단/강제 종료에서도 큐 전체가 완료되는 것은 보장하지 않습니다.
 - 대기열은 실행 중 메모리에 보관합니다. 앱 화면 재생성/복귀에는 유지하지만 강제 종료 후 자동 복원은 미포함입니다. 로컬 파일 일괄 처리·잠금 화면 재생 컨트롤도 미포함입니다.
 - Android·PC에는 큐 백엔드를 추가하지 않았으며 기존 단일 작업 동작을 유지합니다.
-- 현재 상태: 소스 구현 및 Windows 웹/브리지·가상 프리뷰 검사 완료. 사용자 승인으로 Swift 모델 검사·기기용 Archive와 0.1.6 IPA 생성을 진행합니다. 실기기 동작은 별도 확인이 필요합니다.
+- 검증 범위: Windows 웹/브리지·가상 프리뷰, macOS Swift 큐 모델·네이티브 DSP·기기용 Archive 및 IPA 검사 통과. 실기기 다운로드/분리/백그라운드 큐는 설치 후 확인해야 합니다.
 
 ## 0.1.5 (6) — 2026-10-19 · 가로 화면 복귀 보정
 
@@ -76,6 +76,7 @@
 | 0.1.3 (4) | [39235144670](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39235144670) | `4c71317` | 51,290,873 | 통과 |
 | 0.1.4 (5) | [39236449384](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39236449384) | `7603e14` | 51,290,952 | 통과 |
 | 0.1.5 (6) | [39248720935](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39248720935) | `c2850c7` | 51,297,647 | 통과 |
+| 0.1.6 (7) | [39398539311](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39398539311) | `d0809bb` | 51,315,397 | 통과 |
 
 ### 기존 IPA SHA-256
 
@@ -87,9 +88,11 @@
 
 - 0.1.5 (6): `10e239226bece06623f898ccd89238fc1417d8ca788a8ca6b489a4111f477d3a`
 
+- 0.1.6 (7): `254a2d5faebccb3b20560f2897c5f46fd463870260243b48355d52806ce692b2`
+
 ### 실패·취소 실행 확인
 
-0.1.4까지의 기존 Actions 20건은 성공 5건·실패 10건·취소 5건입니다. 이번 0.1.5 성공 실행을 포함하면 21건 중 성공 6건·실패 10건·취소 5건입니다. 실패·취소 실행에서 설치 파일이 완성됐다고 기록하지 않습니다. 상세 로그 판단은 VALIDATION.md에 보존합니다.
+0.1.4까지의 기존 Actions 20건은 성공 5건·실패 10건·취소 5건입니다. 0.1.6 성공 실행까지 포함하면 22건 중 성공 7건·실패 10건·취소 5건입니다. 실패·취소 실행에서 설치 파일이 완성됐다고 기록하지 않습니다. 상세 로그 판단은 VALIDATION.md에 보존합니다.
 
 | Actions | 결과 | 확인 범위/사유 |
 |---|---|---|
@@ -114,10 +117,18 @@
 
 이 파일은 변경 이력의 원본이며, 상세 기술 검증은 [VALIDATION.md](VALIDATION.md), Android·PC 이식 위치는 [ANDROID-PC-CHANGE-HANDOFF-2026-10-19.md](ANDROID-PC-CHANGE-HANDOFF-2026-10-19.md)를 참고합니다.
 
-## 이번 빌드 결과 — 0.1.5 (6)
+## 빌드 결과 — 0.1.5 (6)
 
 - 실행: [39248720935](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39248720935), 소스 `c2850c7`. build job 3분 7초 성공.
 - 옵션: build_only=true, upload_testflight=false, youtube_smoke=false. 시뮬레이터·유튜브 네트워크·TestFlight는 생략했습니다.
 - 파일: `ios/build/free-device-test/BandMixer-0.1.5-test-unsigned.ipa` 및 같은 이름의 `.md` 동봉 노트. 동봉 노트는 빌드한 소스 시점의 변경 내역이며, 빌드 종료 후 확정한 실행/해시는 이 문서와 VALIDATION.md에 기록합니다.
 - 버전/플랫폼/아이콘·모델 SHA·ZIP CRC·실행 권한 검사 통과. 가로 복귀 브리지/레이아웃이 소스와 일치하고, 동봉 노트가 IPA 내부 노트와 같은지 확인했습니다.
 - iPad 실기기 복귀는 미검증입니다. 가로에서 홈/잠금 후 복귀, 백그라운드 중 회전 후 복귀, 분할 화면을 확인해야 합니다.
+
+## 이번 빌드 결과 — 0.1.6 (7)
+
+- 실행: [39398539311](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39398539311), 소스 `d0809bb`. build job 2분 53초 성공. artifact `ios-build-22-1`.
+- build_only=true, upload_testflight=false, youtube_smoke=false. Swift 큐 모델 FIFO/단일 실행/추가/실패/취소/재시작/제거/늦은 완료/스냅샷, 웹·브리지·네이티브 DSP 및 Archive 통과. 시뮬레이터·유튜브 네트워크·TestFlight 생략.
+- 파일: `ios/build/free-device-test/BandMixer-0.1.6-test-unsigned.ipa`, 51,315,397 bytes. SHA-256 `254a2d5faebccb3b20560f2897c5f46fd463870260243b48355d52806ce692b2`. 같은 이름의 `.md`는 빌드 소스 시점의 동봉 노트입니다.
+- ZIP CRC·모델 SHA·실행 권한, 버전 0.1.6/7·최소 iOS 18·iPhone/iPad·아이콘 검사 통과. 번들 큐 JS/CSS/HTML/Bridge 및 동봉 노트 일치 확인.
+- 실기기 유튜브 순차 처리·백그라운드 연속 작업·중단/재시작은 미검증입니다. 기존과 같은 계정으로 iLoader 덮어 설치 후 짧은 링크 2~3개로 확인합니다.
