@@ -223,10 +223,19 @@
   // 5. YouTube Modal Dialog (Strict Hidden-on-Boot Behavior)
   const youtubeDialog = el('youtube-dialog');
   const addYoutubeBtn = el('add-youtube');
-  const youtubeUrlInput = el('youtube-url');
+  let youtubeUrlInput = el('youtube-url');
   const youtubeCloseBtn = el('youtube-close');
   const youtubeConfirmBtn = el('youtube-confirm');
 
+  if (Bridge.supportsYoutubeQueue && youtubeUrlInput) {
+    const input = document.createElement('textarea');
+    input.id = 'youtube-url'; input.className = youtubeUrlInput.className;
+    input.rows = 4; input.placeholder = '유튜브 링크를 한 줄에 하나씩 입력하세요.';
+    input.setAttribute('aria-label', '유튜브 링크');
+    youtubeUrlInput.replaceWith(input); youtubeUrlInput = input;
+    if (youtubeConfirmBtn) youtubeConfirmBtn.textContent = '대기열에 추가';
+    el('queue-resume')?.addEventListener('click', () => Bridge.resumeYouTubeQueue());
+  }
   if (addYoutubeBtn && youtubeDialog) {
     addYoutubeBtn.addEventListener('click', () => {
       closeSidebar();
@@ -845,6 +854,41 @@
     text('duration', time(dur));
   };
 
+  let youtubeQueueRenderKey = '';
+  function renderYoutubeQueue(queue, active) {
+    const panel = el('youtube-queue'), list = el('queue-items');
+    if (!panel || !list) return;
+    panel.hidden = !Bridge.supportsYoutubeQueue || !queue?.items?.length;
+    if (panel.hidden) { youtubeQueueRenderKey = ''; return; }
+    const key = JSON.stringify({queue, active});
+    if (key === youtubeQueueRenderKey) return;
+    youtubeQueueRenderKey = key;
+    const waiting = queue.items.filter(item => item.state === 'waiting').length;
+    const completed = queue.items.filter(item => item.state === 'complete').length;
+    const failed = queue.items.filter(item => item.state === 'failed' || item.state === 'cancelled').length;
+    text('queue-summary', `대기 ${waiting} · 완료 ${completed} · 실패/중단 ${failed}`);
+    const resume = el('queue-resume');
+    if (resume) resume.hidden = active || !waiting || !queue.paused;
+    list.replaceChildren();
+    const labels = {waiting:'대기', running:'처리 중', complete:'완료', failed:'실패', cancelled:'중단'};
+    queue.items.forEach(item => {
+      const row = document.createElement('li');
+      const title = document.createElement('span'); title.className = 'queue-item-title';
+      title.textContent = item.title || item.url; title.title = item.url;
+      const state = document.createElement('span'); state.className = 'queue-item-state'; state.textContent = labels[item.state] || item.state;
+      row.append(title, state);
+      if (item.state === 'waiting') {
+        const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'queue-remove';
+        remove.textContent = '제거'; remove.setAttribute('aria-label', `${item.title || item.url} 대기열에서 제거`);
+        remove.addEventListener('click', () => Bridge.removeQueuedYouTube(item.id)); row.append(remove);
+      }
+      if ((item.state === 'failed' || item.state === 'cancelled') && item.detail) {
+        const detail = document.createElement('small'); detail.className = 'queue-item-error'; detail.textContent = item.detail; row.append(detail);
+      }
+      list.append(row);
+    });
+  }
+
   window.onJobProgress = function (job) {
     const jobPanel = el('job-panel');
     const cancelBtn = el('cancel');
@@ -852,6 +896,7 @@
     if (!jobPanel) return;
 
     const active = Boolean(job?.active);
+    renderYoutubeQueue(job?.queue, active);
     const transient = !active && ['error', 'failed', 'cancelled'].includes(job?.stage);
     const messageKey = transient ? `${job.stage}:${job.detail || ''}` : '';
     if (messageKey !== jobMessageKey) {
@@ -863,8 +908,8 @@
         jobPanel.hidden = true;
       }, 10000);
     }
-    if (addSourceBtn) addSourceBtn.disabled = active;
-    if (addYoutubeBtn) addYoutubeBtn.disabled = active;
+    if (addSourceBtn) addSourceBtn.disabled = active || (Bridge.supportsYoutubeQueue && job?.queue?.items?.some(item => item.state === 'waiting'));
+    if (addYoutubeBtn) addYoutubeBtn.disabled = active && (!Bridge.supportsYoutubeQueue || !job?.queue?.canAdd);
     const convertButton = el('convert-flac');
     if (convertButton) convertButton.disabled = active;
     if (!job || (!job.active && !['error', 'failed', 'cancelled', 'complete'].includes(job.stage))) {
@@ -875,7 +920,7 @@
     }
 
     jobPanel.hidden = transient && jobMessageDismissed;
-    if (cancelBtn) cancelBtn.hidden = !active;
+    if (cancelBtn) { cancelBtn.hidden = !active; cancelBtn.textContent = Bridge.supportsYoutubeQueue && job?.queue?.items?.some(item => item.state === 'running') ? '대기열 중단' : '취소'; }
     if (progressEl) {
       progressEl.hidden = !active;
       if (job.progress !== null && job.progress !== undefined) {

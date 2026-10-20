@@ -2610,3 +2610,17 @@ input:not([type="range"]), textarea, [contenteditable="true"] {
   user-select: text;
   -webkit-touch-callout: default;
 }
+
+/* Optional native YouTube queue; legacy bridges keep this panel hidden. */
+.queue-panel{margin:12px 0;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg-card);min-width:0}
+.queue-heading{display:flex;flex-wrap:wrap;gap:4px 8px;font-size:12px}.queue-heading span,.queue-hint{font-size:10px;color:var(--muted)}
+.queue-hint{margin:6px 0}.queue-items{list-style:none;margin:8px 0 0;padding:0;max-height:240px;overflow:auto}
+.queue-items li{display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:8px 0;border-top:1px solid var(--border-light);font-size:11px}
+.queue-item-title{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.queue-item-state{color:var(--text-secondary);white-space:nowrap}
+.queue-remove{padding:3px 6px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);font-size:10px}
+.queue-item-error{flex-basis:100%;overflow-wrap:anywhere;color:var(--text-secondary)}
+textarea.url-input{resize:vertical;min-height:88px;font:inherit;font-size:16px}
+
+.library:has(#youtube-queue:not([hidden])){overflow-y:auto}
+.library:has(#youtube-queue:not([hidden])) .track-list{flex:none;overflow:visible}
+.queue-panel{flex-shrink:0}

@@ -39,6 +39,12 @@
             <button id="cancel" class="button secondary small" hidden>취소</button>
             <progress id="progress" max="1" value="0" hidden></progress>
           </section>
+          <section id="youtube-queue" class="queue-panel" aria-label="유튜브 대기열" hidden>
+            <div class="queue-heading"><strong>유튜브 대기열</strong><span id="queue-summary"></span></div>
+            <p class="queue-hint">한 곡씩 다운로드 → 분리 → 저장합니다.</p>
+            <button id="queue-resume" class="button secondary small" type="button" hidden>대기열 다시 시작</button>
+            <ol id="queue-items" class="queue-items"></ol>
+          </section>
           <div id="tracks" class="track-list"></div>
         </aside>
         <div id="sidebar-backdrop" class="drawer-backdrop" style="display: none;"></div>

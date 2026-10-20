@@ -214,4 +214,32 @@ assert.equal(element('ab-marker-a').hidden, true, 'changing tracks clears marker
 window.onLibraryViewUpdate({...empty, tracks: [track, {...track, id:'other'}], selectedId:'other'});
 assert.equal(element('tracks').children[0].children[2].hidden, true, 'unselected track delete must be hidden');
 assert.equal(element('tracks').children[1].children[2].hidden, false, 'only selected track exposes delete');
+// Queue capability is opt-in: legacy Android keeps the single-job gate.
+const queueRemovals = [];
+window.AndroidBridge.supportsYoutubeQueue = true;
+window.AndroidBridge.removeQueuedYouTube = id => queueRemovals.push(id);
+const queued = {paused:false,canAdd:true,items:[
+  {id:'running',title:'처리 곡',url:'first',state:'running',detail:''},
+  {id:'waiting',title:'대기 곡',url:'second',state:'waiting',detail:''},
+  {id:'failed',title:'실패 곡',url:'third',state:'failed',detail:'접근 제한'}]};
+window.onJobProgress({active:true,stage:'downloading',queue:queued});
+assert.equal(element('add-youtube').disabled, false);
+assert.equal(element('add-source').disabled, true);
+assert.equal(element('youtube-queue').hidden, false);
+assert.equal(element('queue-items').children.length, 3);
+assert.equal(element('queue-items').children[0].children.length, 2, 'running item has no removal control');
+element('queue-items').children[1].children[2].events.click();
+assert.deepEqual(queueRemovals, ['waiting']);
+const sameRows = element('queue-items').children;
+window.onJobProgress({active:true,stage:'inferencing',queue:queued});
+assert.equal(element('queue-items').children, sameRows, 'progress alone must not rebuild queue DOM');
+window.onJobProgress({active:false,stage:'cancelled',queue:{...queued,paused:true}});
+assert.equal(element('queue-resume').hidden, false);
+assert.equal(element('add-source').disabled, true, 'paused pending links keep file picker disabled');
+window.onJobProgress({active:true,stage:'starting',queue:{...queued,canAdd:false}});
+assert.equal(element('add-youtube').disabled, true);
+window.AndroidBridge.supportsYoutubeQueue = false;
+window.onJobProgress({active:true,stage:'downloading',queue:queued});
+assert.equal(element('add-youtube').disabled, true);
+assert.equal(element('youtube-queue').hidden, true);
 console.log('PASS: handle-only horizontal volume / 0-100% geometry / scroll cancellation, A-B controls/markers/native bridge, live gains, selection/editing, library/playback/job/FLAC regressions');

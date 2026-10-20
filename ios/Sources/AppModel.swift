@@ -9,14 +9,20 @@ final class AppModel {
     var emit: ((String, Data) -> Void)?
     private var loadedID: String?
     private var poll: Timer?
+    private var wasJobActive = false
 
     init() throws {
         library = try LibraryStore(); jobs = SeparationJobs(library: library)
-        jobs.onChange = { [weak self] in self?.sendJob() }
-        jobs.onRegistered = { [weak self] id in
+        jobs.onChange = { [weak self] in
+            guard let self else { return }
+            let finished = self.wasJobActive && !self.jobs.status.active
+            self.wasJobActive = self.jobs.status.active
+            self.sendJob()
+            if finished && UIApplication.shared.applicationState == .active { self.pageReady() }
+        }
+        jobs.onRegistered = { [weak self] _ in
             guard let self else { return }
             self.sendLibrary()
-            if UIApplication.shared.applicationState == .active { Task { @MainActor in await self.load(id) } }
         }
         jobs.registerBackgroundTask()
         let poll = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
@@ -40,7 +46,10 @@ final class AppModel {
     }
     func sendPlayback() { send("onPlaybackStateChange", player.snapshot()) }
     func sendJob() { send("onJobProgress", jobs.status) }
-    func showError(_ error: Error) { send("onJobProgress", JobStatus(active: jobs.status.active, stage: "error", detail: error.localizedDescription)) }
+    func showError(_ error: Error) {
+        var value = jobs.status; value.stage = "error"; value.detail = error.localizedDescription
+        send("onJobProgress", value)
+    }
     func pageReady() {
         sendLibrary()
         if let id = library.snapshot.selectedId, loadedID != id { Task { @MainActor in await load(id) } }
@@ -81,7 +90,13 @@ final class AppModel {
                 guard library.snapshot.tracks.contains(where: { $0.id == id }) else { throw AppFailure("곡을 선택해 주세요.") }
                 pickCover(id)
             case "startYoutubeSeparation":
-                let url = try string(0); _ = try YouTubeDownload.videoID(url); start(.youtube(url))
+                let wasActive = jobs.status.active
+                try jobs.enqueueYouTube(string(0))
+                if !wasActive && jobs.status.active { player.pause() }
+            case "removeQueuedYouTube": jobs.removeQueuedYouTube(try string(0))
+            case "resumeYouTubeQueue":
+                try jobs.resumeYouTubeQueue()
+                if jobs.status.active { player.pause() }
             case "cancelSeparation": jobs.cancel()
             case "selectTrack":
                 let id = try string(0); Task { @MainActor in await load(id) }

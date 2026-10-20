@@ -6,17 +6,44 @@
   let range = null;
   const emit = () => window.onPlaybackStateChange?.({...state});
   const library = () => {window.onLibraryViewUpdate?.(structuredClone(view));emit();};
+  let queue = {items:[],paused:false,canAdd:true}, queueTicks = 0;
+  const publishQueue = () => { view.job.queue=structuredClone(queue); window.onJobProgress?.(structuredClone(view.job)); };
+  function nextQueued(){
+    if(queue.paused || queue.items.some(item=>item.state==='running'))return;
+    const next=queue.items.find(item=>item.state==='waiting');
+    if(next){next.state='running';queueTicks=0;view.job={active:true,stage:'downloading',detail:'',progress:0};}
+    publishQueue();
+  }
+  function addQueued(text){
+    if(!queue.items.some(item=>item.state==='waiting'||item.state==='running'))queue={items:[],paused:false,canAdd:true};
+    text.split(/\r?\n/).map(url=>url.trim()).filter(Boolean).forEach((url,index)=>queue.items.push({id:crypto.randomUUID(),url,title:`테스트 대기 곡 ${queue.items.length+1}`,state:'waiting',detail:''}));
+    nextQueued();publishQueue();
+  }
+  function cancelQueued(){
+    queue.paused=true;
+    const current=queue.items.find(item=>item.state==='running');if(current){current.state='cancelled';current.detail='작업을 중단했습니다.';}
+    view.job={active:false,stage:'cancelled',detail:'대기열을 중단했습니다.'};publishQueue();
+  }
+  setInterval(()=>{
+    const current=queue.items.find(item=>item.state==='running');if(!current||queue.paused)return;
+    queueTicks++;
+    view.job.stage=queueTicks<5?'downloading':queueTicks<14?'inferencing':'writing';view.job.progress=queueTicks/18;
+    if(queueTicks>=18){current.state='complete';view.job={active:false,stage:'complete',detail:''};nextQueued();}
+    publishQueue();
+  },500);
   window.AndroidBridge = {
-    getLibraryView:()=>JSON.stringify(view), selectTrack:id=>{view.selectedId=id;library();},
+    supportsYoutubeQueue:true, getLibraryView:()=>JSON.stringify(view), selectTrack:id=>{view.selectedId=id;library();},
     play:()=>{state.playing=true;emit();},pause:()=>{state.playing=false;emit();},
     seek:value=>{state.position=Math.max(0,Math.min(state.duration,value));emit();},
     setSettings:(id,json)=>{selectedTrack().settings=JSON.parse(json);Object.assign(state,{speed:selectedTrack().settings.speed,looping:selectedTrack().settings.looping});emit();},
     setMasterVolume:value=>{view.masterVolume=value;},previewStemGain:()=>{},
     setLoopRange:(id,a,b,enabled)=>{range=enabled?{a,b}:null;},
     renameTrack:(id,title)=>{selectedTrack().title=title;library();},updateFourthLabel:(id,label)=>{selectedTrack().fourthLabel=label;library();},
-    pickAndSeparateAudio:()=>{},startYoutubeSeparation:()=>{},cancelSeparation:()=>{},deleteTrack:()=>{},convertTrackToFlac:()=>{}
+    pickAndSeparateAudio:()=>{},startYoutubeSeparation:addQueued,cancelSeparation:cancelQueued,removeQueuedYouTube:id=>{queue.items=queue.items.filter(item=>item.id!==id||item.state!=='waiting');publishQueue();},resumeYouTubeQueue:()=>{queue.paused=false;nextQueued();},deleteTrack:()=>{},convertTrackToFlac:()=>{}
   };
   window.previewTask = stage => {
+    if(stage==='queue'){queue={items:[],paused:false,canAdd:true};addQueued('https://youtu.be/jNQXAC9IVRw\nhttps://youtu.be/aqz-KE-bpKQ\nhttps://youtu.be/9bZkp7q19f0');return;}
+    queue={items:[],paused:false,canAdd:true};
     view.job = {active:!!stage && stage!=='error',stage,detail:stage==='error'?'음원을 처리하지 못했습니다. 다시 시도해 주세요.':'SCNet 44100Hz rr2 internal',progress:0.4};
     window.onJobProgress?.(view.job);
   };

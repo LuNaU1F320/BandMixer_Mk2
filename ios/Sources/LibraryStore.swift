@@ -36,6 +36,7 @@ struct JobStatus: Codable {
     var stage = ""
     var detail = ""
     var progress: Double?
+    var queue: YouTubeQueueSnapshot?
 }
 struct LibraryView: Encodable {
     var tracks: [LibraryTrack]

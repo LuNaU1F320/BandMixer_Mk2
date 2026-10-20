@@ -46,6 +46,9 @@ icon.mkdir(parents=True, exist_ok=True)
 source_icon = ROOT / "android/app/src/main/res/drawable/ic_launcher.png"
 shutil.copyfile(source_icon, icon / "AppIcon.png")
 if sys.platform == "darwin":
+    queue_checks = IOS / "build/queue-checks"
+    subprocess.run(["swiftc", str(IOS / "Sources/YouTubeSeparationQueue.swift"), str(IOS / "Tests/QueueChecks.swift"), "-o", str(queue_checks)], check=True)
+    subprocess.run([str(queue_checks)], check=True)
     # Export the existing artwork as an opaque iOS icon; preserve its source.
     subprocess.run(["swift", str(IOS / "scripts/export-icon.swift"), str(source_icon), str(icon / "AppIcon.png")], check=True)
 (icon / "Contents.json").write_text(json.dumps({"images": [{"filename": "AppIcon.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"}], "info": {"author": "xcode", "version": 1}}))
