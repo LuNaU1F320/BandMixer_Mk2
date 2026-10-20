@@ -143,3 +143,12 @@ Windows 샌드박스에서는 Git Bash의 프로세스 시작과 CMake/MSVC 디�
 - Swift XCTest에 입력/모델 해시 구분, 같은 키 유지, 다른 키 교체 및 한 곡 보존 검사를 추가했다. Windows Swift/UIKit 부재로 실행하지 않았다. Swift 진단/캐시와 Apple task_info 경로는 Xcode 검사 필요.
 - 새 모델/의존성/대형 리소스 없음. IPA 크기는 미빌드로 미측정이다. 이어하기 PCM은 분당 42,336,000 bytes(약40.4MiB), 설치 파일과 별도 저장 공간이며 현재 처리 중 파일/완성 FLAC/다운로드 캐시의 사용량은 별도다.
 - 실기기 검사: Air 3와 XS 보호 모드 기록, 고RAM 기기 기존 모드 기록, 같은 곡 전경 완주·메모리, 홈/잠금 실패 후 수동 재시도, 프로세스 종료 후 같은 입력 재선택 복구, 정상 완료 후 .resume 제거. 기존 0.1.6 자료에 체크포인트가 소급 생성되지는 않는다.
+
+## 0.1.7 (8) 설치 빌드 — 2026-10-20
+
+- 사용자 ‘커밋 푸시 빌드 ipa 생성’ 승인 후 `a870934` 커밋·push. [39427153126](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39427153126): build job 3분 7초 성공. `ios-build-23-1` 다운로드 완료 후 package-unsigned.py 실행.
+- 로그의 Swift 큐 CLI PASS, 웹/브리지 PASS, ring/gains/cursor/overlap/silence PASS, DSP 288 points/inverse delta 7.450580596923828e-08 PASS, `ARCHIVE SUCCEEDED` 확인. 새 진단/캐시 Swift와 Apple task_info 네이티브 코드의 기기용 컴파일 통과. 진단/복구 XCTest의 실행을 뜻하지 않는다.
+- build_only=true, upload_testflight=false, youtube_smoke=false. 시뮬레이터·유튜브 네트워크·TestFlight 미실행. 앞서 Windows 호스트에서 수행한 실제 추론/프로세스 종료 복구와 이번 Actions 검사를 구분한다.
+- IPA `ios/build/free-device-test/BandMixer-0.1.7-test-unsigned.ipa`, 51,333,744 bytes, SHA-256 `58c0dd494a5c47e270dc2abb0a5196665b75b631943b5349992eeadc0badec15`. ZIP CRC·모델 해시·Mach-O 실행 권한 확인. Info.plist 0.1.7/8·최소18.0·iPhoneOS·device family [1,2]·아이콘·UIFileSharingEnabled/LSSupportsOpeningDocumentsInPlace=true 확인.
+- 별도 Python 비교로 공유 app.js/app.css·iOS Layout.css·Bridge 소스와 번들 일치, 동봉 .md와 번들 노트 일치 확인. 0.1.6과 모델 JSON/ONNX가 바이트 동일함을 확인. IPA +18,347 bytes, 압축 해제 payload 73,375,137 bytes(+39,793). 실기기 설치 크기/임시 파일 사용량과 구분한다.
+- 기존 IPA 보존. 같은 계정으로 iLoader 재서명/덮어 설치. Air 3 전경 완주·메모리·중단 후 같은 입력 재시도·백그라운드 실패율·Diagnostics 회수는 실기기 미검증이다.

@@ -12,7 +12,7 @@
 - 모든 기기에서 메모리 경고 시 현재 작업/대기열을 안전하게 중단합니다. 경고 없이 시스템이 종료하는 상황까지 방지하지는 않습니다. 취소 후 늦은 진행 콜백은 무시합니다.
 - 작업 단계·앱/열 상태·메모리 표본·물리 RAM/보호 모드·경고·종료 결과를 파일 앱 ‘나의 iPad → BandMixer Mk2 → Diagnostics’에 보관합니다. 파일 2개, 각 최근 32개 표본으로 제한합니다.
 - Windows ORT 1.17.1 실제 모델 비교에서 보호 설정 최대 RSS 1,852,743,680→1,008,816,128 bytes, 2회 추론 약 1.24/1.31→2.16/2.20초. 기기별 모드 PCM 최대 차이 1. 호스트 수치이며 iPad 성능/청취 검증은 아닙니다.
-- 네이티브 강제 프로세스 종료 후 청크 복구 PCM 바이트 일치·완료 체크포인트의 FLAC 재저장 일치, 길이·취소·저장 실패·체크포인트 검증 통과. Swift/Xcode·실기기 안정성·실제 IPA 크기는 미검증이며 새 IPA는 아직 없습니다.
+- 네이티브 강제 프로세스 종료 후 청크 복구 PCM 바이트 일치·완료 체크포인트의 FLAC 재저장 일치, 길이·취소·저장 실패·체크포인트 검증 통과. Swift/Xcode 기기용 Archive·IPA 검사 통과. IPA는 이전보다 18,347 bytes 증가했습니다. Swift XCTest 및 실기기 안정성/메모리/이어하기는 별도 확인이 필요합니다.
 
 ## 0.1.6 (7) — 2026-10-20 · 유튜브 순차 처리 대기열
 
@@ -89,6 +89,7 @@
 | 0.1.4 (5) | [39236449384](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39236449384) | `7603e14` | 51,290,952 | 통과 |
 | 0.1.5 (6) | [39248720935](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39248720935) | `c2850c7` | 51,297,647 | 통과 |
 | 0.1.6 (7) | [39398539311](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39398539311) | `d0809bb` | 51,315,397 | 통과 |
+| 0.1.7 (8) | [39427153126](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39427153126) | `a870934` | 51,333,744 | 통과 |
 
 ### 기존 IPA SHA-256
 
@@ -102,9 +103,11 @@
 
 - 0.1.6 (7): `254a2d5faebccb3b20560f2897c5f46fd463870260243b48355d52806ce692b2`
 
+- 0.1.7 (8): `58c0dd494a5c47e270dc2abb0a5196665b75b631943b5349992eeadc0badec15`
+
 ### 실패·취소 실행 확인
 
-0.1.4까지의 기존 Actions 20건은 성공 5건·실패 10건·취소 5건입니다. 0.1.6 성공 실행까지 포함하면 22건 중 성공 7건·실패 10건·취소 5건입니다. 실패·취소 실행에서 설치 파일이 완성됐다고 기록하지 않습니다. 상세 로그 판단은 VALIDATION.md에 보존합니다.
+0.1.4까지의 기존 Actions 20건은 성공 5건·실패 10건·취소 5건입니다. 0.1.7 성공 실행까지 포함하면 23건 중 성공 8건·실패 10건·취소 5건입니다. 실패·취소 실행에서 설치 파일이 완성됐다고 기록하지 않습니다. 상세 로그 판단은 VALIDATION.md에 보존합니다.
 
 | Actions | 결과 | 확인 범위/사유 |
 |---|---|---|
@@ -137,10 +140,19 @@
 - 버전/플랫폼/아이콘·모델 SHA·ZIP CRC·실행 권한 검사 통과. 가로 복귀 브리지/레이아웃이 소스와 일치하고, 동봉 노트가 IPA 내부 노트와 같은지 확인했습니다.
 - iPad 실기기 복귀는 미검증입니다. 가로에서 홈/잠금 후 복귀, 백그라운드 중 회전 후 복귀, 분할 화면을 확인해야 합니다.
 
-## 이번 빌드 결과 — 0.1.6 (7)
+## 빌드 결과 — 0.1.6 (7)
 
 - 실행: [39398539311](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39398539311), 소스 `d0809bb`. build job 2분 53초 성공. artifact `ios-build-22-1`.
 - build_only=true, upload_testflight=false, youtube_smoke=false. Swift 큐 모델 FIFO/단일 실행/추가/실패/취소/재시작/제거/늦은 완료/스냅샷, 웹·브리지·네이티브 DSP 및 Archive 통과. 시뮬레이터·유튜브 네트워크·TestFlight 생략.
 - 파일: `ios/build/free-device-test/BandMixer-0.1.6-test-unsigned.ipa`, 51,315,397 bytes. SHA-256 `254a2d5faebccb3b20560f2897c5f46fd463870260243b48355d52806ce692b2`. 같은 이름의 `.md`는 빌드 소스 시점의 동봉 노트입니다.
 - ZIP CRC·모델 SHA·실행 권한, 버전 0.1.6/7·최소 iOS 18·iPhone/iPad·아이콘 검사 통과. 번들 큐 JS/CSS/HTML/Bridge 및 동봉 노트 일치 확인.
 - 실기기 유튜브 순차 처리·백그라운드 연속 작업·중단/재시작은 미검증입니다. 기존과 같은 계정으로 iLoader 덮어 설치 후 짧은 링크 2~3개로 확인합니다.
+
+## 이번 빌드 결과 — 0.1.7 (8)
+
+- 실행: [39427153126](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39427153126), 소스 `a870934`. build job 3분 7초 성공, artifact `ios-build-23-1`.
+- build_only=true, upload_testflight=false, youtube_smoke=false. Swift 큐 CLI·웹·브리지·컴파일한 네이티브 DSP·새 Swift/C++ 기기용 Archive 통과. 시뮬레이터 XCTest·유튜브 네트워크·TestFlight는 생략했습니다.
+- 파일: `ios/build/free-device-test/BandMixer-0.1.7-test-unsigned.ipa` 및 같은 이름의 `.md`. IPA 51,333,744 bytes, SHA-256 `58c0dd494a5c47e270dc2abb0a5196665b75b631943b5349992eeadc0badec15`.
+- 0.1.6 대비 IPA +18,347 bytes(약17.9KiB), 압축 해제 payload +39,793 bytes. 포함 모델 JSON/ONNX는 이전과 바이트 동일합니다. 실제 기기 설치 후 저장 공간은 시스템/임시 음원에 따라 달라집니다.
+- CRC·모델 SHA·실행 권한·버전/플랫폼/iPhone·iPad/아이콘 검사 및 Files 문서 공유 설정 확인. 번들 공유 JS/CSS·iOS 레이아웃·Bridge와 소스, 동봉 노트와 번들 노트 일치 확인.
+- 실기기 메모리·백그라운드·분리 이어하기는 미검증입니다. 같은 계정으로 iLoader 덮어 설치 후 같은 곡 전경 처리부터 확인합니다. 실패 시 Diagnostics 두 파일과 해당 .ips를 함께 확인합니다.
