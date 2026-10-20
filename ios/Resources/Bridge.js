@@ -3,7 +3,7 @@
   let library = {tracks: [], selectedId: null, coverPath: null, masterVolume: 1,
     job: {active: false, stage: '', detail: '', progress: null}, root: ''};
   const send = (command, args = []) => window.webkit.messageHandlers.bandMixer.postMessage({command, args});
-  const bridge = {supportsYoutubeQueue: true, getLibraryView: () => JSON.stringify(library)};
+  const bridge = {supportsYoutubeQueue: true, keepsLibraryOpenOnSelection: true, getLibraryView: () => JSON.stringify(library)};
   for (const command of ['selectTrack', 'play', 'pause', 'seek', 'setLoopRange', 'pickAndSeparateAudio',
     'startYoutubeSeparation', 'removeQueuedYouTube', 'retryQueuedYouTube', 'resumeYouTubeQueue', 'convertTrackToFlac', 'cancelSeparation', 'previewStemGain',
     'setSettings', 'setMasterVolume', 'renameTrack', 'updateFourthLabel', 'deleteTrack', 'pickCover']) {

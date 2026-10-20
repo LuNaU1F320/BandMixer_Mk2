@@ -40,6 +40,33 @@ final class AppTests: XCTestCase {
         XCTAssertNotEqual(try cache.prepare(decoded: input, modelMetadata: model, token: token), second)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: cache.root.path).count, 1)
     }
+    func testRetryRecoversMissingYouTubeArtworkWithoutDownloadingAudio() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cache = YouTubeSourceCache(root: root.appendingPathComponent("cache"))
+        let first = root.appendingPathComponent("first"), retry = root.appendingPathComponent("retry")
+        try FileManager.default.createDirectory(at: first, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: retry, withIntermediateDirectories: true)
+        let audio = first.appendingPathComponent("audio.m4a"), bytes = Data(repeating: 7, count: 1024)
+        try bytes.write(to: audio)
+        try cache.store("jNQXAC9IVRw", title: "retry", audio: audio)
+        let restored = try XCTUnwrap(cache.restore("jNQXAC9IVRw", to: retry))
+        let token = try JobCancellation(), cover = Data("test-cover".utf8)
+        try await YouTubeDownload.prepareArtwork("jNQXAC9IVRw", title: restored.1, audio: restored.0,
+            directory: retry, cache: cache, token: token, progress: {_,_,_ in}, download: {url, directory, _ in
+                XCTAssertEqual(url.absoluteString, "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg")
+                try cover.write(to: directory.appendingPathComponent("cover.jpg"))
+            })
+        XCTAssertEqual(try Data(contentsOf: restored.0), bytes)
+        let again = root.appendingPathComponent("again")
+        try FileManager.default.createDirectory(at: again, withIntermediateDirectories: true)
+        let cached = try XCTUnwrap(cache.restore("jNQXAC9IVRw", to: again))
+        XCTAssertEqual(try Data(contentsOf: again.appendingPathComponent("cover.jpg")), cover)
+        try await YouTubeDownload.prepareArtwork("jNQXAC9IVRw", title: cached.1, audio: cached.0,
+            directory: again, cache: cache, token: token, progress: {_,_,_ in}, download: {_,_,_ in
+                XCTFail("An existing cover must be reused")
+            })
+    }
     func testSeparationDiagnosticsSurvivesAndBoundsHistory() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

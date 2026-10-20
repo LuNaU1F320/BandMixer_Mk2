@@ -42,3 +42,19 @@ input[type=text],textarea{-webkit-user-select:text;user-select:text;-webkit-touc
 }
 @media(orientation:portrait){.mixer{grid-template-columns:minmax(0,1fr)!important}}
 @media(hover:none){button,.stem{transition:none!important}#cover:hover:not(:disabled),.play-btn:hover{transform:none!important}.stem:hover{transform:none!important}}
+
+/* Keep the same menu button available above both the docked library and drawer. */
+.sidebar-toggle-btn{z-index:1400!important;width:36px!important;height:36px!important;top:calc(10px + env(safe-area-inset-top,0px))!important;left:calc(16px + env(safe-area-inset-left,0px))!important}
+.sidebar-close-btn{display:none!important}
+aside#library{padding:calc(10px + env(safe-area-inset-top,0px)) 14px 16px!important;min-height:0!important}
+.sidebar-header{padding:0 0 0 calc(48px + env(safe-area-inset-left,0px))!important;min-height:36px!important;flex-shrink:0!important;margin-bottom:14px!important}
+.sidebar-header .section-heading{width:100%;min-width:0;gap:8px}.sidebar-header h2,.sidebar-header #track-count{white-space:nowrap}
+.workspace{flex:1 1 0!important;width:auto!important;margin:0!important}
+@media(max-width:1024px){
+  aside#library{margin-left:0!important;min-width:0!important;width:min(320px,84vw)!important;max-width:min(320px,84vw)!important;height:100%!important;transition:none!important}
+  .workspace{flex:none!important;width:100%!important}
+}
+@media(min-width:1025px){
+  aside#library{width:280px!important;min-width:280px!important;max-width:280px!important;margin-left:0!important}
+  main#layout.sidebar-collapsed aside#library{margin-left:-280px!important}
+}

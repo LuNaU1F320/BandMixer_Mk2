@@ -1002,7 +1002,7 @@
           btn.className = `track ${t.id === view.selectedId ? 'selected' : ''}`;
           btn.addEventListener('click', () => {
             Bridge.selectTrack(t.id);
-            closeSidebar();
+            if (Bridge.keepsLibraryOpenOnSelection !== true) closeSidebar();
           });
 
           const thumb = document.createElement('div');

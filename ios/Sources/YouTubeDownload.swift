@@ -24,6 +24,7 @@ enum YouTubeDownload {
         try token.check()
         if let restored = try cache.restore(id, to: directory) {
             try token.check()
+            try await prepareArtwork(id, title: restored.1, audio: restored.0, directory: directory, cache: cache, token: token, progress: progress)
             progress("importing", "이전에 다운로드한 음원으로 다시 분리합니다.", 0.05)
             return restored
         }
@@ -34,7 +35,10 @@ enum YouTubeDownload {
                 progress("downloading", "유튜브 음원 다운로드 중", nil)
                 try await downloadsOwner.download(id: id, url: pending.0, title: pending.1, token: token, progress: progress)
                 try token.check()
-                if let restored = try cache.restore(id, to: directory) { return restored }
+                if let restored = try cache.restore(id, to: directory) {
+                    try await prepareArtwork(id, title: restored.1, audio: restored.0, directory: directory, cache: cache, token: token, progress: progress)
+                    return restored
+                }
             } catch { try token.check() } // Expired signed URLs fall through to fresh local extraction.
         }
         var lastError: Error = AppFailure("유튜브 다운로드에 실패했습니다.")
@@ -58,11 +62,8 @@ enum YouTubeDownload {
                 guard let restored = try cache.restore(id, to: directory) else { throw AppFailure("다운로드한 음원을 확인하지 못했습니다.") }
                 let destination = restored.0
                 try token.check()
-                if let thumbnail = metadata?.thumbnail {
-                    progress("downloading", "유튜브 커버 이미지를 준비합니다.", 0.05)
-                    try await CoverArtwork.download(thumbnail.url, directory: directory, token: token)
-                }
-                try cache.store(id, title: title, audio: destination, staging: directory)
+                try await prepareArtwork(id, title: title, audio: destination, directory: directory, cache: cache, token: token,
+                                         thumbnail: metadata?.thumbnail?.url, progress: progress)
                 try token.check()
                 return (destination, title)
             } catch {
@@ -74,6 +75,24 @@ enum YouTubeDownload {
         }
         throw YouTubeDownloadFailure(underlying: lastError)
     }
+    // Cached audio may have completed before the original artwork request ran.
+    // Recover just the optional image; never extract/download the audio again for a cover.
+    static func prepareArtwork(_ id: String, title: String, audio: URL, directory: URL, cache: YouTubeSourceCache,
+                               token: JobCancellation, thumbnail: URL? = nil,
+                               progress: @escaping @Sendable (String, String, Double?) -> Void,
+                               download: @Sendable (URL, URL, JobCancellation) async throws -> Void = {
+                                   try await CoverArtwork.download($0, directory: $1, token: $2)
+                               }) async throws {
+        try token.check()
+        guard !FileManager.default.fileExists(atPath: directory.appendingPathComponent("cover.jpg").path) else { return }
+        guard id.range(of: "^[A-Za-z0-9_-]{11}$", options: .regularExpression) != nil else { throw AppFailure("유튜브 ID가 올바르지 않습니다.") }
+        let url = thumbnail?.scheme?.lowercased() == "https" ? thumbnail! : URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg")!
+        progress("downloading", "유튜브 커버 이미지를 준비합니다.", 0.05)
+        try await download(url, directory, token)
+        try token.check()
+        try cache.store(id, title: title, audio: audio, staging: directory)
+    }
+
 }
 struct YouTubeDownloadFailure: LocalizedError {
     let underlying: Error

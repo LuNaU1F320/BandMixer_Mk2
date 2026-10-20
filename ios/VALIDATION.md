@@ -195,3 +195,13 @@ Windows 샌드박스에서는 Git Bash의 프로세스 시작과 CMake/MSVC 디�
 - 별도 ZIP/plist 검사: 0.1.9/10·최소18.0·iPhoneOS·family [1,2]·아이콘·문서 공유=true. 공유 JS/CSS/HTML은 URL/스타일 변환 및 줄바꿈 정규화 후 소스 일치, iOS Layout.css/Bridge.js와 동봉 노트도 일치. 이전 모델 JSON/ONNX 바이트 동일.
 - 0.1.8 대비 IPA +5,003 bytes, 압축 해제 payload 73,434,877 bytes(+3,964). 기존 IPA 보존. Actions 이력 재확인 25건=성공10/실패10/취소5.
 - 같은 계정으로 iLoader 덮어 설치. 실기기 남은 검사: 같은 곡 전경/잠금 처리, 시스템 중단 후 버튼 재시도 비용, 최종 길이/청취, Diagnostics events/progressFraction/secondsSinceProgress/stageElapsedSeconds 회수. 첫 추론 완료 전 종료나 고정 추론 내부 진행률 공백은 계속 제한이다.
+
+## 0.1.10 (11) — 재시도 썸네일·라이브러리 레이아웃 — 2026-10-21
+
+- 재시도 커버 누락 경로 확인: YouTubeDownload의 완료 캐시/기존 전송 복원 분기가 artwork 요청 전에 반환했다. 두 복원 경로와 일반 다운로드가 prepareArtwork를 공유하도록 수정했다. 기존 cover.jpg는 재사용하며, 없으면 메타데이터 URL 또는 검증한 video ID의 YouTube hqdefault.jpg를 요청해 원곡 캐시에 보관한다. 음원 재추출/재다운로드는 커버 요청의 조건이 아니다. CoverArtwork의 이미지 크기/MIME/JPEG 변환·선택 실패 허용 정책을 사용한다.
+- 고정 YouTubeKit revision e5b7d0396ce12bf3444f0d209e8436c83373b7af의 YouTubeMetadata.swift에서 thumbnail: Thumbnail? 확인. 공개 fixture 영상 jNQXAC9IVRw의 이미지 HEAD 응답 HTTP200/image/jpeg/15921 bytes 확인. 실제 iPad 다운로드/중단/재시도 썸네일 표시 검증과 구분한다.
+- keepsLibraryOpenOnSelection capability를 iOS Bridge/프리뷰에만 추가했다. 공유 웹 곡 선택 콜백은 capability가 true이면 창을 유지하며 Android의 기본 닫기는 유지한다. Node 검사에 iOS 선택 유지/Android 닫기·브리지 capability 검사를 추가 후 PASS.
+- CSS 원인: <=1024px drawer z-index1300이 메뉴1100을 덮고, drawer margin/최소폭·넓은 화면의 강제 workspace 100% 너비가 다른 규칙과 섞였다. iOS 전용 CSS에서 메뉴1400·닫기 X 숨김·상단10px/36px 높이의 한 줄 헤더, 좁은 창 margin0/폭 일치, 넓은 창280px/남은 너비 workspace를 설정했다. 미디어 전환 시 너비와 마진 transition을 사용하지 않는다. 곡 삭제 X는 유지한다.
+- CUA 프리뷰에서 834x1112 세로로 열기→곡 선택 한 번→제목/선택 변경과 expanded 유지, 1112x834 가로 회전·나란한 배치, 메뉴 클릭 닫기→세로 회전→재열기, 320x640 라이브러리 버튼/목록 표시 확인. Screenshot ios/build/preview-library-020-landscape.png 및 preview-library-020-portrait.png. 첫 localhost 프리뷰는 서버 중지/소켓 제한 및 서버 응답 대기로 실패했고, 해당 작업의 로컬 서버를 127.0.0.1에 로그 리디렉션해 재실행 후 HTTP200/실제 브라우저 표시를 확인했다.
+- node android/tools/test-web.cjs, node ios/scripts/test_bridge.cjs, node --check ios/preview/mock.js 및 preview.js, python ios/scripts/prepare.py, git diff --check PASS. XCTest testRetryRecoversMissingYouTubeArtworkWithoutDownloadingAudio 추가: 주입한 이미지 요청으로 오디오 보존/캐시 커버 저장/다음 복원 재사용 검사. Windows UIKit/Xcode 부재로 XCTest·Swift 컴파일은 미실행.
+- iPad 실기기 회전/앱 복귀와 실제 중단 후 커버는 미검증. 새 IPA는 미생성이고 현재 설치 파일은0.1.9이다. 커밋·push·Actions 빌드는 이번 수정 요청에서 실행하지 않았다. 기존 완성 곡의 커버 자동 소급은 추가하지 않았다.

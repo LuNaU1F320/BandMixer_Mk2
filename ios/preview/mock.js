@@ -32,7 +32,7 @@
     publishQueue();
   },500);
   window.AndroidBridge = {
-    supportsYoutubeQueue:true, getLibraryView:()=>JSON.stringify(view), selectTrack:id=>{view.selectedId=id;library();},
+    supportsYoutubeQueue:true, keepsLibraryOpenOnSelection:true, getLibraryView:()=>JSON.stringify(view), selectTrack:id=>{view.selectedId=id;library();},
     play:()=>{state.playing=true;emit();},pause:()=>{state.playing=false;emit();},
     seek:value=>{state.position=Math.max(0,Math.min(state.duration,value));emit();},
     setSettings:(id,json)=>{selectedTrack().settings=JSON.parse(json);Object.assign(state,{speed:selectedTrack().settings.speed,looping:selectedTrack().settings.looping});emit();},

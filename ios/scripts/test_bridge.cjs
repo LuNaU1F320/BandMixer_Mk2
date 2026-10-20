@@ -28,6 +28,7 @@ window.AndroidBridge.setLoopRange('song', 2, 4, true);
 assert.equal(calls[0].command, 'setLoopRange');
 assert.equal(JSON.stringify(calls[0].args), '["song",2,4,true]');
 assert.equal(window.AndroidBridge.supportsYoutubeQueue, true);
+assert.equal(window.AndroidBridge.keepsLibraryOpenOnSelection, true);
 window.AndroidBridge.removeQueuedYouTube('waiting');
 assert.equal(calls.at(-1).command, 'removeQueuedYouTube');
 window.AndroidBridge.resumeYouTubeQueue();

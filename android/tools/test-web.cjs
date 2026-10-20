@@ -52,6 +52,16 @@ assert.equal(element('title').textContent, track.title);
 assert.equal(element('track-count').textContent, '1');
 element('tracks').children[0].events.click();
 assert.deepEqual(trackSelections, [track.id], 'one library click sends exactly one selectTrack command');
+const layout = element('layout'), originalAdd = layout.classList.add;
+let sidebarClosures = 0;
+layout.classList.add = name => {if (name === 'sidebar-collapsed') sidebarClosures++;};
+window.AndroidBridge.keepsLibraryOpenOnSelection = true;
+element('tracks').children[0].events.click();
+assert.equal(sidebarClosures, 0, 'iOS song selection must retain the library');
+window.AndroidBridge.keepsLibraryOpenOnSelection = false;
+element('tracks').children[0].events.click();
+assert.equal(sidebarClosures, 1, 'Android keeps its existing selection close behavior');
+layout.classList.add = originalAdd;
 // Match a native range input: assigning a value before increasing max clamps it permanently.
 let seekValue = '0'; element('seek').max = '1';
 Object.defineProperty(element('seek'), 'value', {get: () => seekValue, set: value => {seekValue = String(Math.min(Number(element('seek').max), Math.max(0, Number(value))));}});
