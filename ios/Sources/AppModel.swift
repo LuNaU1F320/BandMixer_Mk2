@@ -94,6 +94,9 @@ final class AppModel {
                 try jobs.enqueueYouTube(string(0))
                 if !wasActive && jobs.status.active { player.pause() }
             case "removeQueuedYouTube": jobs.removeQueuedYouTube(try string(0))
+            case "retryQueuedYouTube":
+                try jobs.retryQueuedYouTube(string(0))
+                if jobs.status.active { player.pause() }
             case "resumeYouTubeQueue":
                 try jobs.resumeYouTubeQueue()
                 if jobs.status.active { player.pause() }

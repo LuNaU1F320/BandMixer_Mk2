@@ -7,6 +7,18 @@ import UniformTypeIdentifiers
 
 @MainActor
 final class AppTests: XCTestCase {
+    func testJobFailureMessagesAndDownloadCancellationPolicy() throws {
+        let token = try JobCancellation()
+        XCTAssertFalse(token.keepsBackgroundDownload)
+        token.cancel(keepDownload: true)
+        XCTAssertTrue(token.keepsBackgroundDownload)
+        XCTAssertThrowsError(try token.check())
+        let lost = NSError(domain: NSURLErrorDomain, code: NSURLErrorNetworkConnectionLost)
+        XCTAssertEqual(JobFailureMessage.text(YouTubeDownloadFailure(underlying: lost)), "인터넷 연결을 확인한 뒤 다시 시도해 주세요.")
+        XCTAssertTrue(JobFailureMessage.diagnostic(YouTubeDownloadFailure(underlying: lost)).contains("-1005"))
+        XCTAssertEqual(JobFailureMessage.text(HTTPDownloadFailure(status: 403)), "유튜브에서 다운로드를 제한했습니다.")
+        XCTAssertLessThan(JobFailureMessage.text(AppFailure(String(repeating: "긴 오류", count: 1000))).count, 81)
+    }
     func testResumeCacheIdentityAndSingleSongRetention() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

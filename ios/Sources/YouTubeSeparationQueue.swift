@@ -22,7 +22,7 @@ struct YouTubeSeparationQueue {
     var hasFailures: Bool { items.contains { $0.state == .failed || $0.state == .cancelled } }
     mutating func append(_ entries: [(url: String, title: String)]) {
         if waitingCount == 0 && !items.contains(where: { $0.state == .running }) {
-            items.removeAll(); paused = false
+            items.removeAll { $0.state == .complete }; paused = false
         }
         items += entries.map { YouTubeQueueItem(id: UUID().uuidString, url: $0.url, title: $0.title) }
     }
@@ -39,7 +39,19 @@ struct YouTubeSeparationQueue {
         if let title { items[index].title = title }
     }
     mutating func remove(_ id: String) {
-        items.removeAll { $0.id == id && $0.state == .waiting }
+        items.removeAll { $0.id == id && [.waiting, .failed, .cancelled].contains($0.state) }
+    }
+    mutating func retry(_ id: String) -> Bool {
+        guard let index = items.firstIndex(where: { $0.id == id && [.failed, .cancelled].contains($0.state) }) else { return false }
+        var item = items.remove(at: index); item.state = .waiting; item.detail = ""
+        items.insert(item, at: 0); return true
+    }
+    mutating func restore(_ snapshot: YouTubeQueueSnapshot, completedIDs: Set<String>) {
+        items = snapshot.items.filter { $0.state != .complete && !completedIDs.contains($0.id) }
+        for index in items.indices where items[index].state == .running {
+            items[index].state = .cancelled; items[index].detail = "이전 작업이 중단됐습니다."
+        }
+        paused = true
     }
     mutating func pause() { paused = true }
     mutating func resume() { paused = false }

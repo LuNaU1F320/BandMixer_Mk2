@@ -108,3 +108,9 @@ Android Kotlin 경로 기준: `android/app/src/main/java/app/bandmixer/mk2/`.
 - `JobStatus.queue`는 항목/중단 여부/추가 가능 여부를 전달한다. iOS Bridge의 supportsYoutubeQueue=true일 때만 공유 웹에서 여러 줄 입력과 대기열 제어를 활성화한다. Android/PC 백엔드에는 큐를 추가하지 않았다. Android 기존 브리지는 처리 중 추가를 계속 막고 큐 UI는 숨긴다.
 - iOS 26의 하나의 연속 작업을 배치 전체에 사용하고 모든 곡 처리/중단 때 종료한다. 다음 곡은 이전 곡의 실제 operation 종료와 성공 시 라이브러리 등록 뒤 시작한다. 완료 다운로드 캐시와 기존 완료 곡 보호를 유지한다.
 - 대기열은 메모리 전용이며 강제 종료 후 자동 복원을 제공하지 않는다. 로컬 파일 대기열과 잠금 화면 재생 컨트롤은 별도다.
+
+## 0.1.8 재시도·오류·완료 표시 변경
+
+공유 웹은 완료 task를 숨기고, 긴 오류를 80자 이내의 짧은 안내/두 줄로 제한한다. queue 지원 브리지는 완료 항목을 숨기고 실패/중단 항목에 `retryQueuedYouTube(id)`와 `removeQueuedYouTube(id)`(닫기)를 제공한다. 큐 항목 ID/링크를 유지하고 재시도는 terminal 항목만 waiting으로 바꿔 중복 실행을 막는다. 완료 후 큐/작업 창 숨김, 실패만 재시도 카드, 높이가 부족한 라이브러리 스크롤을 확인한다.
+
+iOS의 OS background download/파일 보호/AppDelegate 이벤트 연결은 플랫폼 전용이다. Android/PC에 그대로 복사하지 말고 각 플랫폼 전송 수명/재시도 저장소로 연결해야 한다. Android는 queue capability가 없어 기존 단일 작업 동작을 유지하며 공유 웹의 오류 축약/완료 창 숨김만 함께 반영된다. PC 코드는 이번에 변경하지 않았다.

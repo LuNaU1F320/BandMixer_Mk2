@@ -533,7 +533,7 @@ main#layout {
 .job-info { min-width: 0; }
 .eyebrow { font-size: 9px; letter-spacing: 1.5px; color: var(--mygo-blue); font-weight: 600; text-transform: uppercase; }
 .job-panel h3 { font-size: 12px; font-weight: 600; margin: 3px 0 2px; }
-.job-panel p { font-size: 10px; color: var(--text-secondary); line-height: 1.4; overflow-wrap: anywhere; }
+.job-panel p { font-size: 10px; color: var(--text-secondary); line-height: 1.4; overflow-wrap: anywhere; display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden; }
 .job-panel button { align-self: flex-end; }
 .job-panel progress {
   position: absolute;
@@ -2617,10 +2617,14 @@ input:not([type="range"]), textarea, [contenteditable="true"] {
 .queue-hint{margin:6px 0}.queue-items{list-style:none;margin:8px 0 0;padding:0;max-height:240px;overflow:auto}
 .queue-items li{display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:8px 0;border-top:1px solid var(--border-light);font-size:11px}
 .queue-item-title{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.queue-item-state{color:var(--text-secondary);white-space:nowrap}
-.queue-remove{padding:3px 6px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);font-size:10px}
-.queue-item-error{flex-basis:100%;overflow-wrap:anywhere;color:var(--text-secondary)}
+.queue-remove,.queue-retry{flex:none;white-space:nowrap;min-height:30px;padding:3px 6px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);font-size:10px}
+.queue-retry{color:var(--mygo-blue);border-color:var(--mygo-blue)}
+.queue-item-error{min-width:0;max-width:100%;flex-basis:100%;overflow-wrap:anywhere;color:var(--text-secondary);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 textarea.url-input{resize:vertical;min-height:88px;font:inherit;font-size:16px}
 
 .library:has(#youtube-queue:not([hidden])){overflow-y:auto}
 .library:has(#youtube-queue:not([hidden])) .track-list{flex:none;overflow:visible}
 .queue-panel{flex-shrink:0}
+.job-panel{flex-shrink:0;min-width:0}
+.library:has(#job-panel:not([hidden])){overflow-y:auto}
+.library:has(#job-panel:not([hidden])) .track-list{flex:none;overflow:visible}

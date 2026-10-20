@@ -152,3 +152,15 @@ Windows 샌드박스에서는 Git Bash의 프로세스 시작과 CMake/MSVC 디�
 - IPA `ios/build/free-device-test/BandMixer-0.1.7-test-unsigned.ipa`, 51,333,744 bytes, SHA-256 `58c0dd494a5c47e270dc2abb0a5196665b75b631943b5349992eeadc0badec15`. ZIP CRC·모델 해시·Mach-O 실행 권한 확인. Info.plist 0.1.7/8·최소18.0·iPhoneOS·device family [1,2]·아이콘·UIFileSharingEnabled/LSSupportsOpeningDocumentsInPlace=true 확인.
 - 별도 Python 비교로 공유 app.js/app.css·iOS Layout.css·Bridge 소스와 번들 일치, 동봉 .md와 번들 노트 일치 확인. 0.1.6과 모델 JSON/ONNX가 바이트 동일함을 확인. IPA +18,347 bytes, 압축 해제 payload 73,375,137 bytes(+39,793). 실기기 설치 크기/임시 파일 사용량과 구분한다.
 - 기존 IPA 보존. 같은 계정으로 iLoader 재서명/덮어 설치. Air 3 전경 완주·메모리·중단 후 같은 입력 재시도·백그라운드 실패율·Diagnostics 회수는 실기기 미검증이다.
+
+## 0.1.8 (9) — 백그라운드 전송과 재시도 소스
+
+- 사용자 확인: 0.1.7 잠금/백그라운드 실패 문구가 ‘작업 취소 / 백그라운드 작업이 만료되었거나 중단 요청 / 중단 시점: 유튜브 음원 다운로드 중’이었다. 따라서 이번 관찰은 다운로드 단계의 continued-processing 만료/중단이며, 추론 실패나 인터넷 단절이 원인이라고 확정하지 않는다. 별도 인터넷 오류도 사용자 보고지만 실제 NSError 코드는 아직 없다.
+- Apple 공식 BGContinuedProcessingTask 문서는 자원 제약/낮은 진행률의 종료 가능성을 명시한다. URLSessionConfiguration.waitsForConnectivity는 연결 수립 시에만 적용되며 이미 연결된 이후 단절을 해결하지 않는다. background 세션은 연결을 기다리므로 단순 대기 옵션 추가 대신 OS download task와 AppDelegate의 background-session 이벤트 완료 처리를 구현했다.
+- 새 BackgroundAudioDownloads는 하나의 background 세션, serial delegate queue/잠금으로 waiter/task ID/세대 ID를 관리한다. 임시 다운로드 URL이 유효한 delegate 콜백 안에서 완료 오디오를 캐시에 커밋한다. 재시도는 살아 있는 task에 붙거나 완료 캐시를 사용하며, resume data가 있으면 사용한다. 이전 취소 task의 늦은 완료는 새 waiter를 완료하지 않는다. 다른 곡을 시작하면 이전 네트워크 task는 취소한다.
+- continued-processing 만료/메모리 경고/전경 전용 경로의 백그라운드 진입은 CPU 작업을 중단하되 OS 다운로드는 보존한다. 앱 내 명시 취소/카드 닫기는 전송도 취소한다. 시스템 UI의 사용자 중단과 만료는 동일 콜백이라 독립 다운로드가 계속될 수 있음을 README/노트에 명시했다. 만료 콜백에서 해당 continued task를 즉시 한 번만 완료 처리해 네트워크/추론 정리를 기다리며 시스템 종료 보고가 지연되지 않게 했다. 늦은 worker 완료는 같은 task를 다시 완료하지 않는다. 자동 CPU 재시작은 없다.
+- 실패/중단 링크를 youtube-queue.json에 보관한다. queue item ID를 등록 곡 ID로 사용하고 재실행 시 LibrarySnapshot에 이미 등록된 ID는 제외해 커밋 직후 앱 종료의 중복 등록을 방지한다. 재시도는 failed/cancelled만 waiting으로 바꿔 중복 요청을 무시한다. 기존 라이브러리 스키마/기존 ID는 변경하지 않는다.
+- Node 공유 웹 검사/브리지 검사/프리뷰 JS 문법 검사 통과. 3000자 오류 요약, 재시도 버튼/명령·중복 탭 억제, 완료 시 두 패널 숨김, 실패 재시도 카드와 중복 작업 오류 숨김, 기존 Android 단일 작업 제한을 검사했다. 이전 ‘완료 작업 창 유지’ 기대 검사는 새 요구에 맞게 변경했다.
+- 320px 가상 브라우저: 오류 두 줄과 재시도/닫기 버튼 표시, queue scrollWidth=clientWidth=177로 가로 넘침 없음 확인. 재시도 클릭→가상 처리→완료 시 queue/job panel hidden 확인. iPad 가로 프리뷰에서도 오류 시나리오 선택/표시 확인. 실제 다운로드·추론·잠금 동작 검증은 아니다.
+- Swift CLI QueueChecks에 실패 링크 유지/재시도 ID/중복 재시도/닫기/재실행 복원/완료 등록 제외 검사 추가. XCTest에 취소의 다운로드 보존 정책·짧은 오류·네트워크 코드 보존 검사 추가. Windows에는 Swift/UIKit/Xcode가 없어 실행/컴파일하지 않았다. 새 Archive/IPA는 미생성이다.
+- 남은 검사: iPad 실제 잠금 중 다운로드 완료 캐시, 작업 만료 후 버튼 재시도(진행 중 전송/완료 캐시 각각), Wi-Fi 끊기/복구 및 NSURLError 코드, 앱 재실행 대기/중단 복원, 앱 내 취소/닫기, 완주 후 UI 숨김/라이브러리 중복 없음. 강제 종료/재부팅 전 최초 잠금 해제 전 상황과 iOS CPU 자원 회수는 계속 제한이 있다.

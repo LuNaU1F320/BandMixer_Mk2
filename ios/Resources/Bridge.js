@@ -5,7 +5,7 @@
   const send = (command, args = []) => window.webkit.messageHandlers.bandMixer.postMessage({command, args});
   const bridge = {supportsYoutubeQueue: true, getLibraryView: () => JSON.stringify(library)};
   for (const command of ['selectTrack', 'play', 'pause', 'seek', 'setLoopRange', 'pickAndSeparateAudio',
-    'startYoutubeSeparation', 'removeQueuedYouTube', 'resumeYouTubeQueue', 'convertTrackToFlac', 'cancelSeparation', 'previewStemGain',
+    'startYoutubeSeparation', 'removeQueuedYouTube', 'retryQueuedYouTube', 'resumeYouTubeQueue', 'convertTrackToFlac', 'cancelSeparation', 'previewStemGain',
     'setSettings', 'setMasterVolume', 'renameTrack', 'updateFourthLabel', 'deleteTrack', 'pickCover']) {
     bridge[command] = (...args) => send(command, args);
   }

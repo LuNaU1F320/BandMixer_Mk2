@@ -17,6 +17,11 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     func applicationDidReceiveMemoryWarning(_ application: UIApplication) {
         model?.jobs.didReceiveMemoryWarning()
     }
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        guard let downloads = model?.jobs.backgroundDownloads else { completionHandler(); return }
+        downloads.handleEvents(identifier: identifier, completion: completionHandler)
+    }
 }
 @MainActor
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {

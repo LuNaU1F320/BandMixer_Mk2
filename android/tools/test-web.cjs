@@ -166,9 +166,7 @@ window.onJobProgress({active: true, stage: 'converting', detail: '변환 중', p
 assert.equal(element('add-source').disabled, true);
 assert.equal(element('convert-flac').disabled, true);
 window.onJobProgress({active: false, stage: 'complete', detail: '다운로드 2초 · 분리 처리 8초 · 전체 10초'});
-assert.equal(element('job-panel').hidden, false);
-assert.equal(element('job-title').textContent, '작업 완료');
-assert.equal(element('job-detail').textContent, '작업이 완료되었습니다.');
+assert.equal(element('job-panel').hidden, true);
 // Repeat native snapshots must not restart or resurrect an expired error.
 window.onJobProgress({active:false, stage:'error', detail:'첫 오류'});
 const firstJobTimerID = timerId;
@@ -216,8 +214,10 @@ assert.equal(element('tracks').children[0].children[2].hidden, true, 'unselected
 assert.equal(element('tracks').children[1].children[2].hidden, false, 'only selected track exposes delete');
 // Queue capability is opt-in: legacy Android keeps the single-job gate.
 const queueRemovals = [];
+const queueRetries = [];
 window.AndroidBridge.supportsYoutubeQueue = true;
 window.AndroidBridge.removeQueuedYouTube = id => queueRemovals.push(id);
+window.AndroidBridge.retryQueuedYouTube = id => queueRetries.push(id);
 const queued = {paused:false,canAdd:true,items:[
   {id:'running',title:'처리 곡',url:'first',state:'running',detail:''},
   {id:'waiting',title:'대기 곡',url:'second',state:'waiting',detail:''},
@@ -230,6 +230,9 @@ assert.equal(element('queue-items').children.length, 3);
 assert.equal(element('queue-items').children[0].children.length, 2, 'running item has no removal control');
 element('queue-items').children[1].children[2].events.click();
 assert.deepEqual(queueRemovals, ['waiting']);
+element('queue-items').children[2].children[2].events.click();
+assert.deepEqual(queueRetries, ['failed']);
+assert.equal(element('queue-items').children[2].children[2].disabled, true, 'retry prevents double taps');
 const sameRows = element('queue-items').children;
 window.onJobProgress({active:true,stage:'inferencing',queue:queued});
 assert.equal(element('queue-items').children, sameRows, 'progress alone must not rebuild queue DOM');
@@ -238,6 +241,15 @@ assert.equal(element('queue-resume').hidden, false);
 assert.equal(element('add-source').disabled, true, 'paused pending links keep file picker disabled');
 window.onJobProgress({active:true,stage:'starting',queue:{...queued,canAdd:false}});
 assert.equal(element('add-youtube').disabled, true);
+window.onJobProgress({active:false,stage:'complete',queue:{paused:false,items:[{id:'done',state:'complete'}]}});
+assert.equal(element('youtube-queue').hidden, true, 'successful queue must disappear');
+assert.equal(element('job-panel').hidden, true, 'completed task must disappear');
+window.onJobProgress({active:false,stage:'error',detail:'x'.repeat(3000)});
+assert.ok(element('job-detail').textContent.length < 81, 'long global error is concise');
+window.onJobProgress({active:false,stage:'error',detail:'x'.repeat(3000),queue:{paused:true,items:[{id:'failed',state:'failed',detail:'x'.repeat(3000)}]}});
+assert.equal(element('job-panel').hidden, true, 'retry card replaces the redundant task error');
+assert.ok(element('job-detail').textContent.length < 81, 'long native diagnostics are not shown in the job panel');
+assert.ok(element('queue-items').children[0].children.at(-1).textContent.length < 81, 'queue error is concise');
 window.AndroidBridge.supportsYoutubeQueue = false;
 window.onJobProgress({active:true,stage:'downloading',queue:queued});
 assert.equal(element('add-youtube').disabled, true);

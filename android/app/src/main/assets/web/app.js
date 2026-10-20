@@ -855,35 +855,51 @@
   };
 
   let youtubeQueueRenderKey = '';
+  function briefJobError(detail) {
+    const value = String(detail || '').split('\n')[0].split(' · ')[0].trim();
+    return value.length > 80 ? '처리하지 못했습니다. 다시 시도해 주세요.' : value;
+  }
   function renderYoutubeQueue(queue, active) {
     const panel = el('youtube-queue'), list = el('queue-items');
     if (!panel || !list) return;
-    panel.hidden = !Bridge.supportsYoutubeQueue || !queue?.items?.length;
+    const visibleItems = queue?.items?.filter(item => item.state !== 'complete') || [];
+    panel.hidden = !Bridge.supportsYoutubeQueue || !visibleItems.length;
     if (panel.hidden) { youtubeQueueRenderKey = ''; return; }
     const key = JSON.stringify({queue, active});
     if (key === youtubeQueueRenderKey) return;
     youtubeQueueRenderKey = key;
     const waiting = queue.items.filter(item => item.state === 'waiting').length;
-    const completed = queue.items.filter(item => item.state === 'complete').length;
     const failed = queue.items.filter(item => item.state === 'failed' || item.state === 'cancelled').length;
-    text('queue-summary', `대기 ${waiting} · 완료 ${completed} · 실패/중단 ${failed}`);
+    text('queue-title', !active && !waiting ? '다시 시도할 곡' : '유튜브 대기열');
+    text('queue-hint', !active && !waiting ? '링크를 다시 입력할 필요가 없습니다.' : '한 곡씩 다운로드 → 분리 → 저장합니다.');
+    text('queue-summary', `대기 ${waiting} · 실패/중단 ${failed}`);
     const resume = el('queue-resume');
     if (resume) resume.hidden = active || !waiting || !queue.paused;
     list.replaceChildren();
     const labels = {waiting:'대기', running:'처리 중', complete:'완료', failed:'실패', cancelled:'중단'};
-    queue.items.forEach(item => {
+    visibleItems.forEach(item => {
       const row = document.createElement('li');
       const title = document.createElement('span'); title.className = 'queue-item-title';
       title.textContent = item.title || item.url; title.title = item.url;
       const state = document.createElement('span'); state.className = 'queue-item-state'; state.textContent = labels[item.state] || item.state;
       row.append(title, state);
-      if (item.state === 'waiting') {
+      const retryable = item.state === 'failed' || item.state === 'cancelled';
+      if (retryable && Bridge.retryQueuedYouTube) {
+        const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'queue-retry';
+        retry.textContent = '재시도'; retry.disabled = queue.canAdd === false;
+        retry.setAttribute('aria-label', `${item.title || item.url} 다시 시도`);
+        retry.addEventListener('click', () => {
+          retry.disabled = true; Bridge.retryQueuedYouTube(item.id);
+          setTimeout(() => { retry.disabled = queue.canAdd === false; }, 1000);
+        }); row.append(retry);
+      }
+      if (item.state === 'waiting' || retryable) {
         const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'queue-remove';
-        remove.textContent = '제거'; remove.setAttribute('aria-label', `${item.title || item.url} 대기열에서 제거`);
+        remove.textContent = retryable ? '닫기' : '제거'; remove.setAttribute('aria-label', `${item.title || item.url} 대기열에서 제거`);
         remove.addEventListener('click', () => Bridge.removeQueuedYouTube(item.id)); row.append(remove);
       }
-      if ((item.state === 'failed' || item.state === 'cancelled') && item.detail) {
-        const detail = document.createElement('small'); detail.className = 'queue-item-error'; detail.textContent = item.detail; row.append(detail);
+      if (retryable && item.detail) {
+        const detail = document.createElement('small'); detail.className = 'queue-item-error'; detail.textContent = briefJobError(item.detail); row.append(detail);
       }
       list.append(row);
     });
@@ -912,7 +928,8 @@
     if (addYoutubeBtn) addYoutubeBtn.disabled = active && (!Bridge.supportsYoutubeQueue || !job?.queue?.canAdd);
     const convertButton = el('convert-flac');
     if (convertButton) convertButton.disabled = active;
-    if (!job || (!job.active && !['error', 'failed', 'cancelled', 'complete'].includes(job.stage))) {
+    const retryCardVisible = !active && Bridge.supportsYoutubeQueue && job?.queue?.items?.some(item => item.state === 'failed' || item.state === 'cancelled');
+    if (!job || retryCardVisible || (!job.active && !['error', 'failed', 'cancelled'].includes(job.stage))) {
       jobPanel.hidden = true;
       if (cancelBtn) cancelBtn.hidden = true;
       if (progressEl) progressEl.hidden = true;
@@ -932,6 +949,7 @@
       importing: '음원 준비 중',
       youtube: '유튜브 음원 확인 중',
       downloading: '유튜브 음원 다운로드 중',
+      'waiting-network': '인터넷 연결 대기 중',
       decoding: '음원 처리 중',
       loading: '음원 분리 준비 중',
       separating: '음원 분리 중',
@@ -945,7 +963,7 @@
     };
     text('job-title', titles[job.stage] || '음원 처리 중');
     const detail = active ? (job.detail?.includes('화면을 유지해 주세요') ? '화면을 유지해 주세요.' : '')
-      : job.stage === 'complete' ? '작업이 완료되었습니다.' : (job.detail || '');
+      : briefJobError(job.detail);
     text('job-detail', detail);
     const detailEl = el('job-detail');
     if (detailEl) detailEl.hidden = !detail;

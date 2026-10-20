@@ -39,12 +39,16 @@
     setMasterVolume:value=>{view.masterVolume=value;},previewStemGain:()=>{},
     setLoopRange:(id,a,b,enabled)=>{range=enabled?{a,b}:null;},
     renameTrack:(id,title)=>{selectedTrack().title=title;library();},updateFourthLabel:(id,label)=>{selectedTrack().fourthLabel=label;library();},
-    pickAndSeparateAudio:()=>{},startYoutubeSeparation:addQueued,cancelSeparation:cancelQueued,removeQueuedYouTube:id=>{queue.items=queue.items.filter(item=>item.id!==id||item.state!=='waiting');publishQueue();},resumeYouTubeQueue:()=>{queue.paused=false;nextQueued();},deleteTrack:()=>{},convertTrackToFlac:()=>{}
+    pickAndSeparateAudio:()=>{},startYoutubeSeparation:addQueued,cancelSeparation:cancelQueued,removeQueuedYouTube:id=>{queue.items=queue.items.filter(item=>item.id!==id||item.state==='running');publishQueue();},retryQueuedYouTube:id=>{const item=queue.items.find(item=>item.id===id&&['failed','cancelled'].includes(item.state));if(!item)return;item.state='waiting';item.detail='';queue.paused=false;nextQueued();publishQueue();},resumeYouTubeQueue:()=>{queue.paused=false;nextQueued();},deleteTrack:()=>{},convertTrackToFlac:()=>{}
   };
   window.previewTask = stage => {
     if(stage==='queue'){queue={items:[],paused:false,canAdd:true};addQueued('https://youtu.be/jNQXAC9IVRw\nhttps://youtu.be/aqz-KE-bpKQ\nhttps://youtu.be/9bZkp7q19f0');return;}
+    if(stage==='queue-error'){
+      queue={paused:true,canAdd:true,items:[{id:'retry-demo',url:'https://youtu.be/jNQXAC9IVRw',title:'중단된 곡 — 아주 긴 제목이 있어도 버튼과 오류 안내가 잘리지 않는지 확인',state:'cancelled',detail:'백그라운드 작업이 중단됐습니다. 다시 시도해 주세요. · '+ '이전 버전의 긴 진단 내용 '.repeat(40)}]};
+      view.job={active:false,stage:'cancelled',detail:queue.items[0].detail};publishQueue();return;
+    }
     queue={items:[],paused:false,canAdd:true};
-    view.job = {active:!!stage && stage!=='error',stage,detail:stage==='error'?'음원을 처리하지 못했습니다. 다시 시도해 주세요.':'SCNet 44100Hz rr2 internal',progress:0.4};
+    view.job = {active:!!stage && !['error','complete'].includes(stage),stage,detail:stage==='error'?'음원을 처리하지 못했습니다. 다시 시도해 주세요.':'SCNet 44100Hz rr2 internal',progress:0.4};
     window.onJobProgress?.(view.job);
   };
   window.previewScenario = ({rename,loop}) => {

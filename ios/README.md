@@ -146,3 +146,11 @@ bash ios/scripts/test-simulators.sh
 진단은 파일 앱 `나의 iPad/iPhone → BandMixer Mk2 → Diagnostics`의 `last-job.json`, `previous-job.json`으로 보관합니다. 각 최근 32개 표본만 저장하며, 메모리는 5초/단계별 관측치입니다. `running`으로 끝난 파일만으로 종료 원인을 확정하지 않고 같은 시각의 .ips와 대조합니다. 메모리 경고를 받으면 현재 작업과 대기열을 멈추지만 시스템 종료 방지는 보장하지 않습니다.
 
 Windows 호스트 비교: `.venv/Scripts/python.exe ios/scripts/check_inference_memory.py`. 기존 `android/tools/ort117`이 있으면 pinned 1.17.1을 사용합니다. 네이티브 복구 검사는 ORT/FLAC에 링크한 `Tests/checkpoint_tests.cpp` 실행 파일을 준비한 뒤 `.venv/Scripts/python.exe ios/scripts/test_checkpoint.py <실행파일>`로 실행합니다. 모두 iOS 메모리/속도/강제 종료 검증과 구분합니다.
+
+## 백그라운드 다운로드와 재시도 (0.1.8 소스)
+
+0.1.8은 HTTP 전송을 iOS background URLSession으로 옮깁니다. 시스템의 연속 처리 작업이 만료되면 분리는 중단되지만 전송은 독립적으로 끝날 수 있습니다. 앱으로 돌아와 ‘다시 시도할 곡’의 재시도를 누르면 진행 중인 전송에 연결하거나 완료 캐시를 사용합니다. 재시도 과정에서 유튜브 주소를 다시 붙여넣을 필요가 없습니다. 앱 내 중단/실패 카드 닫기는 해당 전송도 취소합니다. Live Activity의 중단/시스템 만료는 같은 API 콜백이므로 구분해 확정하지 않습니다. 앱을 사용자가 강제 종료한 경우 iOS가 다운로드를 취소할 수 있습니다.
+
+`youtube-queue.json`은 링크/상태/곡 ID만 저장합니다. 앱 재실행 때 진행 중이던 항목은 재시도 가능한 중단 상태, 대기는 일시 정지로 복원하며 자동 분리는 시작하지 않습니다. 완료 라이브러리 ID와 일치하는 항목은 다시 처리하지 않습니다. 새 작업부터 적용되며 기존 0.1.7에서 이미 잃어버린 링크는 복구할 수 없습니다.
+
+정상 완료 곡/작업 창은 숨깁니다. 실패/중단 항목만 짧은 오류와 재시도/닫기 버튼으로 남기며 모두 닫으면 카드도 사라집니다. 원본 오류 종류와 코드는 Diagnostics에 보관합니다. 앱 전체의 백그라운드 CPU 처리 성공이나 네트워크가 끊기지 않음을 보장하지 않습니다.

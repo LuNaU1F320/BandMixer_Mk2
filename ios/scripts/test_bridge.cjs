@@ -32,6 +32,8 @@ window.AndroidBridge.removeQueuedYouTube('waiting');
 assert.equal(calls.at(-1).command, 'removeQueuedYouTube');
 window.AndroidBridge.resumeYouTubeQueue();
 assert.equal(calls.at(-1).command, 'resumeYouTubeQueue');
+window.AndroidBridge.retryQueuedYouTube('failed');
+assert.equal(calls.at(-1).command, 'retryQueuedYouTube');
 assert(Object.isFrozen(window.AndroidBridge));
 let invoked = false;
 window.arbitraryCallback = () => {invoked = true;};

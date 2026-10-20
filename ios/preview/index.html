@@ -19,11 +19,11 @@
     <button id="before" aria-pressed="false">기존 화면</button><button id="after" aria-pressed="true">수정안</button>
     <label><input id="rename" type="checkbox">곡명 편집 열기</label>
     <label><input id="loop" type="checkbox">A/B 구간 설정</label>
-    <select id="task" aria-label="작업 표시"><option value="">작업 없음</option><option value="downloading">다운로드 중</option><option value="decoding">음원 처리 중</option><option value="inferencing">음원 분리 중</option><option value="writing">음원 저장 중</option><option value="queue">유튜브 대기열 (가상 처리)</option><option value="error">오류 (10초 뒤 숨김)</option></select>
+    <select id="task" aria-label="작업 표시"><option value="">작업 없음</option><option value="downloading">다운로드 중</option><option value="decoding">음원 처리 중</option><option value="inferencing">음원 분리 중</option><option value="writing">음원 저장 중</option><option value="queue">유튜브 대기열 (가상 처리)</option><option value="queue-error">중단·재시도 (긴 오류)</option><option value="complete">작업 완료 (숨김)</option><option value="error">오류 (10초 뒤 숨김)</option></select>
     <span id="size"></span>
   </div>
   <p class="hint">재생·탐색·배속·반복·곡명 저장을 직접 조작할 수 있습니다. 높이가 부족한 가로 화면은 컨트롤을 줄이지 않고 세로로 스크롤합니다. 편집 버튼과 A/B 줄바꿈을 비교해 주세요.</p>
 </header>
 <div class="stage"><div class="frame-wrap"><iframe title="BandMixer 미리보기"></iframe></div></div>
-<script src="preview.js?v=13"></script>
+<script src="preview.js?v=15"></script>
 </html>

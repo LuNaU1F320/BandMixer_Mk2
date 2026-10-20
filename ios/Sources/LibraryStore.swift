@@ -80,6 +80,9 @@ final class LibraryStore {
         try FileManager.default.createDirectory(at: pending, withIntermediateDirectories: true)
         try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: self.root.path)
         try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: pending.path)
+        if FileManager.default.fileExists(atPath: file.path) {
+            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: file.path)
+        }
         snapshot = FileManager.default.fileExists(atPath: file.path)
             ? try JSONDecoder().decode(LibrarySnapshot.self, from: Data(contentsOf: file)) : LibrarySnapshot()
         for track in snapshot.tracks {
@@ -109,7 +112,7 @@ final class LibraryStore {
         return path
     }
     private func commit(_ next: LibrarySnapshot) throws {
-        try JSONEncoder().encode(next).write(to: file, options: .atomic)
+        try JSONEncoder().encode(next).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         snapshot = next
     }
     func select(_ id: String?) throws {

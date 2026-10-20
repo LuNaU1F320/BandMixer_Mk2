@@ -4,11 +4,19 @@ import Foundation
 
 final class JobCancellation: @unchecked Sendable {
     let handle: BandMixerCancellation
+    private let downloadLock = NSLock()
+    private var preserveDownload = false
+    var keepsBackgroundDownload: Bool {
+        downloadLock.lock(); defer { downloadLock.unlock() }; return preserveDownload
+    }
     init() throws {
         guard let handle = BandMixerCreateCancellation() else { throw AppFailure("작업을 준비하지 못했습니다.") }
         self.handle = handle
     }
-    func cancel() { BandMixerCancel(handle) }
+    func cancel(keepDownload: Bool = false) {
+        downloadLock.lock(); preserveDownload = keepDownload; downloadLock.unlock()
+        BandMixerCancel(handle)
+    }
     func check() throws { if BandMixerIsCancelled(handle) || Task<Never, Never>.isCancelled { throw CancellationError() } }
     deinit { BandMixerDestroyCancellation(handle) }
 }

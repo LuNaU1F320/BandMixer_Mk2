@@ -26,7 +26,13 @@ struct YouTubeSourceCache: Sendable {
         }
         return (target, record.title)
     }
-    func store(_ videoID: String, title: String, audio: URL, staging: URL) throws {
+    func transferDirectory(_ videoID: String) throws -> URL {
+        let directory = try cacheDirectory(for: videoID)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: directory.path)
+        return directory
+    }
+    func store(_ videoID: String, title: String, audio: URL, staging: URL? = nil) throws {
         let directory = try cacheDirectory(for: videoID), fm = FileManager.default
         if !contains(videoID) {
             try fm.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -42,8 +48,9 @@ struct YouTubeSourceCache: Sendable {
             if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
             try fm.moveItem(at: temporary, to: destination)
             try JSONEncoder().encode(Record(videoID: videoID, title: title, bytes: bytes))
-                .write(to: directory.appendingPathComponent("download.json"), options: .atomic)
+                .write(to: directory.appendingPathComponent("download.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }
+        guard let staging else { return }
         let cover = staging.appendingPathComponent("cover.jpg")
         if fm.fileExists(atPath: cover.path) {
             let target = directory.appendingPathComponent("cover.jpg")
