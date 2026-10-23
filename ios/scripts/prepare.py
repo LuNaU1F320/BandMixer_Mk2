@@ -30,9 +30,10 @@ for name in ("web", "models", "licenses"):
 shutil.copyfile(IOS / "PATCH_NOTES.md", resources / "web/patch-notes.md")
 # Apply the approved iOS layout after the shared stylesheet.
 shutil.copyfile(IOS / "Resources/Layout.css", resources / "web/ios-layout.css")
+shutil.copyfile(IOS / "Resources/Presentation.js", resources / "web/ios-presentation.js")
 web_page = resources / "web/index.html"
 web_page.write_text(web_page.read_text(encoding="utf-8").replace(
-    "</head>", '<link rel="stylesheet" href="ios-layout.css"></head>'), encoding="utf-8")
+    "</head>", '<link rel="stylesheet" href="ios-layout.css"><script defer src="ios-presentation.js"></script></head>'), encoding="utf-8")
 # The shared screen's library thumbnails must use the iOS local scheme.
 web_script = resources / "web/app.js"
 web_source = web_script.read_text(encoding="utf-8")

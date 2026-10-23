@@ -249,3 +249,11 @@ Windows 샌드박스에서는 Git Bash의 프로세스 시작과 CMake/MSVC 디�
 - 브리지·큐 CLI·기존 네이티브 DSP 검사 및 기존 AAC/실제 모델/FLAC 회귀 검사 통과. `ARCHIVE SUCCEEDED`; build_only=false/upload_testflight=false/youtube_smoke=false. 로그 `ios/build/memory-cache-39941775166.log`.
 - `package-unsigned.py`로 `ios/build/free-device-test/BandMixer-0.1.11-memory-cache-test-unsigned.ipa` 생성. 버전은0.1.11/12이며 이전 IPA와 파일명을 구분했다. 51403116 bytes, SHA-256 `95c7bb33a38ca6df7dee0615843031f84fbbb48a4c90adb1690ca7b3c58f37f5`. ZIP CRC·Mach-O0755·iPhoneOS·최소18.0·family[1,2]·문서 공유 확인. 웹/브리지/레이아웃/동봉 노트는 빌드 커밋 소스와 줄바꿈 정규화 후 일치하고 모델은 이전0.1.11 IPA와 바이트 동일하다. 검증 JSON은 IPA 옆 `.verification.json`이다.
 - 실기기 미검증: iPad Air3에서 같은 곡 반복 분리의 메모리 최고치/완료 여부, 실제 다운로드와 분리 중 명시 취소→임시 공간 감소→같은 링크 새 다운로드, 메모리 중단→완료 구간 재사용, 남은 대기 곡 재개. 전송 종료·파일 삭제 실패는 사용자에게 표시하며 임시 공간 감소 수치는 실기기에서 측정한다. 소유자 없는 기존 체크포인트는 같은 음원 재시도 시 인계하므로 이전 캐시 전체의 일괄 삭제를 의미하지 않는다. 같은 계정으로 위 IPA를 iLoader 재서명/덮어 설치한다.
+
+## 0.1.12 (13) 통합 소스·파이프라인 인계 — 2026-10-23
+
+- 사용자 요청으로 앞선 메모리/캐시 변경에 별도 태스크의 iOS 화면 변경을 통합했다. 보조 설명/정상 subtitle 숨김, 컨트롤 길게 누르기 기본 선택·콜아웃 억제, URL/곡명 텍스트 선택·붙여넣기 보존이다. iOS 전용 Layout.css/Presentation.js와 준비·프리뷰 연결, 독립 JS 검사를 포함한다. Android 공유 웹은 수정하지 않았다.
+- `ios/project.yml`을0.1.12/13으로 올리고 해당 패치 노트를 작성했다. Actions에 `test_presentation.cjs`를 추가했으나 이번 요청은 커밋·푸시까지만이다. 통합본의 새 Actions·Archive·IPA 포장은 실행하지 않았고 0.1.11 파일을 통합본으로 보고하지 않는다.
+- `node ios/scripts/test_presentation.cjs`, `node ios/scripts/test_bridge.cjs`, `node android/tools/test-web.cjs`, `node --check`(Presentation.js·preview.js·test_presentation.cjs), `.venv/Scripts/python.exe -B ios/scripts/prepare.py`, `git diff --check` 통과. 준비된 리소스의 표시 JS/CSS/노트 복사와 HTML 연결·버전 항목을 확인한다. 공유 웹 검사는 Android APK 빌드가 아니다.
+- 루트 `AGENTS.md`/README에서 `BUILD_PIPELINES.md`로 연결한다. PC 런타임 동기화→검사→NSIS, Android 검사→APK→실기기, iOS 소스 SHA→macOS 검사→Archive→IPA→동봉 리소스/해시 검증 및 인계 양식을 기록했다. PC/Android의 별도 미완료 소스·패치 노트 검사 변경은 이번 커밋에서 제외한다. 문서의 조건부 검사는 대상 리비전에 해당 스크립트/태스크가 있는지 확인한다.
+- 다음 담당자는 푸시된 통합 커밋을 확인하고 `BUILD_PIPELINES.md`의 iOS 기본 옵션(build_only=false/upload_testflight=false/youtube_smoke=false)으로 시작한다. 실제 화면·길게 누르기·붙여넣기·드래그·회전, Air3 메모리·반복 분리·취소 공간 회수는 미검증이다. PC/Android 빌드는 이번 작업에서 수행하지 않는다.

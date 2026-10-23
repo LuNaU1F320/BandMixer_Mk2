@@ -1,4 +1,9 @@
 /* iOS layout shared by the app build and review preview. */
+#queue-hint,#youtube-dialog>p,#youtube-dialog>small{display:none!important}
+#subtitle[hidden]{display:none!important}
+/* Suppress WebKit's press overlay on every control, including div-based sliders. */
+*{-webkit-tap-highlight-color:transparent!important;-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}
+#youtube-url,#rename-input{-webkit-user-select:text!important;user-select:text!important;-webkit-touch-callout:default!important}
 html,body{-webkit-text-size-adjust:100%;overscroll-behavior:none}
 /* Avoid mixed viewport units at the root; the native host owns its bounds. */
 html,body,#app{width:100%;height:100%;min-width:0}
