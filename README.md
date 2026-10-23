@@ -6,11 +6,13 @@
 |---|---|---|
 | [pc/](pc/README.md) | Windows: Tauri·TypeScript·Rust·C++·Python | 기존 구현 |
 | [android/](android/README.md) | Android: Kotlin·WebView·SCNet ONNX | 기존 구현 |
-| [ios/](ios/README.md) | iPhone·iPad 공용 Swift·WebView·SCNet 앱 | 0.1.2 썸네일·사진 커버 변경 IPA 생성, 새 커버 실기기·백그라운드 상세 검사 남음 |
+| [ios/](ios/README.md) | iPhone·iPad 공용 Swift·WebView·SCNet 앱 | 소스·설치 파일별 검증 범위는 iOS README/VALIDATION 참고 |
 
 `.tools/`와 `.venv/`는 이 PC에서 공유하는 SDK·Rust·Python 개발 환경입니다. 경로가 고정된 가상환경을 보존하기 위해 루트에 유지하며 GitHub에 올리지 않습니다.
 
 ## 실행·빌드 위치
+
+다른 AI·태스크가 빌드를 이어받을 때는 [BUILD_PIPELINES.md](BUILD_PIPELINES.md)를 먼저 읽습니다. PC 설치 EXE, Android APK, iOS Archive→IPA의 명령·산출물·검증·인계 순서가 있습니다. 사용자 요청이 커밋·푸시까지라면 빌드는 다음 담당자가 실행합니다.
 
 - PC 개발·빌드는 `pc/`에서 실행합니다. 루트의 `실행_BandMixer.bat`와 `launch.ps1`은 `pc/launch.ps1`로 연결됩니다. 설치 파일은 로컬 `pc/Build/`에 보존합니다.
 - Android 개발·빌드는 기존 `android/`에서 실행합니다. 기존 APK와 Android SDK 설정은 로컬에 보존합니다.
