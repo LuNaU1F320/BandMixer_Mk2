@@ -258,3 +258,29 @@ Windows 샌드박스에서는 Git Bash의 프로세스 시작과 CMake/MSVC 디�
 - 루트 `AGENTS.md`/README에서 `BUILD_PIPELINES.md`로 연결한다. PC 런타임 동기화→검사→NSIS, Android 검사→APK→실기기, iOS 소스 SHA→macOS 검사→Archive→IPA→동봉 리소스/해시 검증 및 인계 양식을 기록했다. PC/Android의 별도 미완료 소스·패치 노트 검사 변경은 이번 커밋에서 제외한다. 문서의 조건부 검사는 대상 리비전에 해당 스크립트/태스크가 있는지 확인한다.
 - 다음 담당자는 푸시된 통합 커밋을 확인하고 `BUILD_PIPELINES.md`의 iOS 기본 옵션(build_only=false/upload_testflight=false/youtube_smoke=false)으로 시작한다. 실제 화면·길게 누르기·붙여넣기·드래그·회전, Air3 메모리·반복 분리·취소 공간 회수는 미검증이다. PC/Android 빌드는 이번 작업에서 수행하지 않는다.
 - 첫 push는 GitHub OAuth 인증의 workflow scope 부족으로 거절됐다. 워크플로 YAML은 원래 내용으로 유지하고 기존 브리지 검사 진입점에서 새 검사를 호출하는 방식으로 보완했다. `node ios/scripts/test_bridge.cjs`에서 브리지·화면 검사 모두 통과한 뒤 다시 push한다.
+
+### 0.1.12 (13) macOS 검사와 설치 파일
+
+- 사용자 '프로젝트 내부 지침 참고해서 IOS 빌드 IPA 생성 해보자' 요청에 따라 푸시된 소스 `9e3b2d2`를 대상으로 Actions 워크플로를 실행했다.
+- 실행 [39945935226](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39945935226), artifact `ios-build-31-1`, head SHA `9e3b2d26ef36480608143e8b94375d9e5858eeb5` 일치 및 7분 56초 성공.
+- 옵션: `build_only=false`, `upload_testflight=false`, `youtube_smoke=false`.
+- `bash ios/scripts/test-simulators.sh`: iOS 18/26 시뮬레이터 각각 27개 검사 중 26개 통과·YouTube 네트워크 1개 명시적 생략·실패 0개.
+  - AppTests 17개(YouTube 1개 생략, 웹/브리지/화면/인코딩/길이/취소/저장) 및 WorkCacheTests 10개(소유권, 캐시 정리, 대기열, 취소 순서) 모두 통과.
+- 브리지/화면 검사, 큐 CLI, 컴파일한 네이티브 DSP 회귀 검사 통과 및 `** ARCHIVE SUCCEEDED **` 확인. 로그 `ios/build/actions-39945935226.log`.
+- `ios/scripts/package-unsigned.py`로 `BandMixer-0.1.12-test-unsigned.ipa` 및 동봉 `.md` 생성:
+  - 절대 경로: `F:\workspace\BandMixer_Mk2\ios\build\free-device-test\BandMixer-0.1.12-test-unsigned.ipa`
+  - 크기: 51,404,918 bytes (51.4MB)
+  - SHA-256: `cf2791bdf456739100cc1a0efecd9b0e43c412fe16f0ee50dd8403ba96918685`
+  - 서명 상태: unsigned (개인 테스트용 미서명 IPA, iLoader에서 동일 계정으로 재서명 필요)
+- 무결성 검증:
+  - ZIP CRC 무결성 통과 (`testzip() is None`)
+  - Info.plist 검증: CFBundleShortVersionString `0.1.12`, CFBundleVersion `13`, CFBundleSupportedPlatforms `['iPhoneOS']`, MinimumOSVersion `18.0`, UIDeviceFamily `[1, 2]`, UIBackgroundModes `['audio', 'processing']`, UIFileSharingEnabled/LSSupportsOpeningDocumentsInPlace `true`
+  - Mach-O 실행 파일 권한 `0755` 확인
+  - 모델 무결성: `scnet_cpu.onnx` 해시가 번들 `model.json`의 SHA-256과 일치하며 이전 빌드와 동일
+  - 번들 웹 자원 일치: `app.js`, `app.css`, `index.html`, `ios-presentation.js`, `ios-layout.css`, `Bridge.js`, `patch-notes.md`가 LF 정규화 후 빌드 소스와 일치
+  - 검증 JSON: `ios/build/free-device-test/BandMixer-0.1.12-test-unsigned.verification.json`
+- 직접 확인하지 못한 실기기 동작:
+  - iPhone/iPad 실기기에서의 마스터 볼륨 길게 누르기 회색 박스 억제, 유튜브·곡명 텍스트 선택/붙여넣기 동작
+  - 볼륨 슬라이더 터치/드래그 및 페이지 스크롤 감각
+  - Air 3 등 4GiB 이하 저메모리 기기에서의 반복 분리 메모리 보호 동작 및 사용자 취소 시 임시 공간 회수
+  - 실제 기기 스피커/이어폰 청취 및 음질/동기화

@@ -90,3 +90,24 @@
 - `.venv/Scripts/python.exe -B -m unittest discover -s tests -p test_worker.py -v`: FLAC 저장 회귀 테스트 5개 재통과.
 - 새 저장 위치를 선택하는 실제 설치 화면 조작, 설치 후 앱의 커버 표시·새 곡 분리·재생은 직접 검증하지 않았습니다. 위 NSIS 검증은 UI 조작 검증이 아닙니다.
 - `.venv/Scripts/python.exe scripts/package-offline.py`: CPU 리소스 검사, TypeScript/Vite 및 Rust 릴리스 빌드, NSIS 패키징 성공. `Build/BandMixer Mk2_0.3.3_x64-setup.exe` 생성(약 624.71MiB). 원본·내장·릴리스 폴더의 worker 바이트 일치와 0.3.3 버전 일치를 확인했습니다.
+
+## 2026-10-23 MP3 128kbps 저장 및 패키징 설치 파일 (0.3.3)
+
+- 새 분리와 파트 가져오기 결과를 44.1kHz 스테레오 MP3 128kbps로 저장하는 소스(`9e3b2d2`)와 재생 복구·캐시 재사용을 통합 반영하고 오프라인 NSIS 설치 파일을 빌드/패키징했습니다.
+- 기존 라이브러리의 WAV/FLAC 곡은 변환하지 않고 그대로 재생합니다.
+- 패키징 전 기존 0.3.3 설치 파일은 `Build/BandMixer Mk2_0.3.3_x64-setup-20261018.exe` 및 `.sha256`으로 보존했습니다.
+- 실제 실행 검사:
+  - `npm.cmd run build`: `check-patch-notes.mjs` 패치 노트 검사, TypeScript 타입 검사(`tsc --noEmit`), Vite 프로덕션 빌드 통과.
+  - `.\scripts\dev.ps1 -Check` (`cargo test --manifest-path src-tauri/Cargo.toml`): 설정 범위, 라이브러리 저장/복구/교체, 경로 탈출 방지, 저장 경로 유지/보존, 다운로드 캐시 정리 6개 통과.
+  - `python -m unittest discover -s tests -p test_worker.py`: 가져오기 인코딩(MP3 128kbps), 무음 채우기, 원본 보존, 분리 파트 쓰기, 다운로드 캐시 재사용/검증/정리 8개 통과.
+  - `python scripts/test-native.py`: 1.00/0.75/0.50 배속 네이티브 전송/동기화/뮤트/반복 및 버퍼 지연/카운트다운 검사 통과.
+  - `python scripts/test-separation.py`: 내장 Python·Demucs 모델로 8초 합성 음원 실제 CPU 분리(16.662초, 피크 1793.45MiB) 및 4파트 MP3(각 352,800프레임, 129,192 bytes, 128kbps) 생성 통과.
+  - `python scripts/check-release.py`: CPU 런타임 import, Demucs 모델 해시 일치, `worker.py` 동기화 일치, 라이선스/의존성 게이트 통과.
+  - `.\scripts\dev.ps1 -Package` (`package-offline.py`): Tauri release 최적화 빌드, makensis 단일 오프라인 설치 파일 생성 완료.
+- 산출물:
+  - `Build/BandMixer Mk2_0.3.3_x64-setup.exe`, 655,737,881 bytes (625.36 MiB)
+  - SHA-256: `5533ac552e463418522eb024554fee3a066c1fb35645539b259e0a9141a4f470`
+  - `.exe.sha256` 해시 일치 확인
+- 직접 확인하지 않은 내용:
+  - 실제 설치본 실행 후 Windows UI에서의 음원 분리 및 실제 스피커/헤드폰 청취 음질.
+  - 실제 YouTube 네트워크 다운로드 및 장치별 하드웨어 출력 지연.
