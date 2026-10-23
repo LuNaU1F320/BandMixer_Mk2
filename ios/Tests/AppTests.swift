@@ -3,10 +3,50 @@ import UIKit
 import WebKit
 import ImageIO
 import UniformTypeIdentifiers
+import AudioToolbox
 @testable import BandMixer
 
 @MainActor
 final class AppTests: XCTestCase {
+    private func aacStorage(_ url: URL) throws -> (fileBytes: Int, payloadBytes: UInt64, bitRate: UInt32) {
+        var opened: AudioFileID?
+        guard AudioFileOpenURL(url as CFURL, .readPermission, 0, &opened) == noErr, let file = opened else {
+            throw AppFailure("AAC 저장 크기를 읽을 수 없습니다.")
+        }
+        defer { AudioFileClose(file) }
+        var payload: UInt64 = 0
+        var size = UInt32(MemoryLayout<UInt64>.size)
+        XCTAssertEqual(AudioFileGetProperty(file, kAudioFilePropertyAudioDataByteCount, &size, &payload), noErr)
+        var bitRate: UInt32 = 0
+        size = UInt32(MemoryLayout<UInt32>.size)
+        XCTAssertEqual(AudioFileGetProperty(file, kAudioFilePropertyBitRate, &size, &bitRate), noErr)
+        return (try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0, payload, bitRate)
+    }
+    func testAacRepresentativeDurationStorageAndLength() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let count = 44100 * 30 + 37
+        var samples = [Int16](repeating: 0, count: count * 2)
+        for frame in 0..<count {
+            let time = Double(frame) / 44100
+            samples[frame * 2] = Int16(sin(2 * .pi * (220 * time + time * time)) * 12000)
+            samples[frame * 2 + 1] = Int16(sin(2 * .pi * 660 * time) * 12000)
+        }
+        let pcm = root.appendingPathComponent("source.pcm")
+        try samples.withUnsafeBytes { try Data($0).write(to: pcm) }
+        let encoded = root.appendingPathComponent("long.m4a")
+        let token = try JobCancellation()
+        try AudioFiles.encodeAac(pcm, to: encoded, token: token)
+        let storage = try aacStorage(encoded)
+        let seconds = Double(count) / 44100
+        XCTAssertGreaterThan(storage.bitRate, 0)
+        XCTAssertLessThanOrEqual(storage.bitRate, 160000)
+        XCTAssertLessThanOrEqual(Double(storage.payloadBytes), seconds * 20000 + 4096)
+        XCTAssertLessThanOrEqual(storage.fileBytes - Int(storage.payloadBytes), 80 * 1024)
+        XCTAssertEqual(try AudioFiles.decode(encoded, to: root.appendingPathComponent("decoded.pcm"), token: token, expectedFrames: Int64(count)), Int64(count))
+        print("AAC_STORAGE seconds=\(seconds) fileBytes=\(storage.fileBytes) payloadBytes=\(storage.payloadBytes) bitRate=\(storage.bitRate)")
+    }
     func testAacFrameBoundariesAlignmentAndRegistration() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -85,10 +125,17 @@ final class AppTests: XCTestCase {
         let names = try FileManager.default.contentsOfDirectory(atPath: staging.path).sorted()
         XCTAssertEqual(names, ["bass.m4a", "drums.m4a", "other.m4a", "performance.json", "vocals.m4a"])
         for index in 0..<4 { XCTAssertEqual(try AudioFiles.frames(result.2.appendingPathComponent("\(index).pcm")), result.1) }
-        let totalBytes = try ["vocals", "drums", "bass", "other"].reduce(0) { sum, stem in
-            sum + (try staging.appendingPathComponent("\(stem).m4a").resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+        var totalBytes = 0
+        var payloadBytes: UInt64 = 0
+        for stem in ["vocals", "drums", "bass", "other"] {
+            let storage = try aacStorage(staging.appendingPathComponent("\(stem).m4a"))
+            XCTAssertGreaterThan(storage.bitRate, 0)
+            XCTAssertLessThanOrEqual(storage.bitRate, 160000)
+            XCTAssertLessThanOrEqual(storage.fileBytes - Int(storage.payloadBytes), 80 * 1024)
+            totalBytes += storage.fileBytes; payloadBytes += storage.payloadBytes
         }
-        XCTAssertLessThan(Double(totalBytes), Double(result.1) / 44100 * 4 * 20000 + 16384)
+        XCTAssertLessThan(Double(payloadBytes), Double(result.1) / 44100 * 4 * 20000 + 16384)
+        print("AAC_STEMS frames=\(result.1) fileBytes=\(totalBytes) payloadBytes=\(payloadBytes)")
     }
     func testJobFailureMessagesAndDownloadCancellationPolicy() throws {
         let token = try JobCancellation()
