@@ -28,11 +28,17 @@ int main(int argc,char** argv) {
         char error[2048]{};
         std::vector<std::string> stages;
         auto progress=[](void* context,double,const char* stage) { static_cast<std::vector<std::string>*>(context)->emplace_back(stage); };
-        require(BandMixerSeparate(argv[1],argv[2],root.string().c_str(),checkpoint.string().c_str(),memory,token,progress,&stages,error,sizeof(error)),error);
+        require(BandMixerSeparatePcm(argv[1],argv[2],root.string().c_str(),checkpoint.string().c_str(),memory,token,progress,&stages,error,sizeof(error)),error);
+        for (const auto* name:{"vocals","drums","bass","other"})
+            require(!std::filesystem::exists(root/(std::string(name)+".flac")),"PCM-only inference must not export FLAC");
         require(!stages.empty() && stages.front()=="loading","model setup stage must be reported before inference");
         require(std::find(stages.begin(),stages.end(),"inferencing")!=stages.end(),"inference stage must be distinguishable from decoding");
         require(std::find(stages.begin(),stages.end(),"preparing-spectrum")!=stages.end(),"completed STFT work must report progress");
         require(std::find(stages.begin(),stages.end(),"synthesizing")!=stages.end(),"completed inverse work must report progress");
+        // The existing export entry point must still resume completed PCM without inference.
+        stages.clear();
+        require(BandMixerSeparate(argv[1],argv[2],root.string().c_str(),checkpoint.string().c_str(),memory,token,progress,&stages,error,sizeof(error)),error);
+        require(std::find(stages.begin(),stages.end(),"inferencing")==stages.end(),"completed PCM must not repeat inference");
         int stem=0;
         for (const auto* name:{"vocals","drums","bass","other"}) {
             auto flac=(root/(std::string(name)+".flac")).string(); auto decoded=(root/(std::string(name)+".decoded.pcm")).string();
@@ -47,6 +53,7 @@ int main(int argc,char** argv) {
         require(!BandMixerEncodeFlac(raw.c_str(),invalid.c_str(),token,error,sizeof(error)),"disk failure must surface");
         BandMixerCancel(token);
         require(!BandMixerSeparate(argv[1],argv[2],root.string().c_str(),checkpoint.string().c_str(),memory,token,nullptr,nullptr,error,sizeof(error)),"cancelled job cannot run");
+        require(!BandMixerSeparatePcm(argv[1],argv[2],root.string().c_str(),checkpoint.string().c_str(),memory,token,nullptr,nullptr,error,sizeof(error)),"cancelled PCM job cannot run");
         BandMixerDestroyCancellation(token);
         std::cout<<"PASS real SCNet CPU inference, four FLAC PCM round trips, length, cancellation, disk error\n";
         return 0;

@@ -60,18 +60,35 @@ enum SeparationWorker {
         try token.check()
         try withExtendedLifetime(progress) {
             try AudioFiles.native { error, capacity in
-                BandMixerSeparate(model.path, decoded.path, staging.path, checkpoint.path, ProcessInfo.processInfo.physicalMemory, token.handle, nativeProgress,
+                BandMixerSeparatePcm(model.path, decoded.path, staging.path, checkpoint.path, ProcessInfo.processInfo.physicalMemory, token.handle, nativeProgress,
                     Unmanaged.passUnretained(progress).toOpaque(), error, capacity)
             }
         }
         try token.check()
-        for stem in ["vocals", "drums", "bass", "other"] {
-            try AudioFiles.validateFlac(staging.appendingPathComponent("\(stem).flac"), frames: frames)
+        let encodingStarted = Date()
+        let verification = staging.appendingPathComponent("verify.pcm")
+        defer { try? FileManager.default.removeItem(at: verification) }
+        for (index, stem) in ["vocals", "drums", "bass", "other"].enumerated() {
+            let sourcePcm = checkpoint.appendingPathComponent("\(index).pcm")
+            guard try AudioFiles.frames(sourcePcm) == frames else { throw AppFailure("분리 PCM 길이가 다릅니다.") }
+            let target = staging.appendingPathComponent("\(stem).m4a")
+            try AudioFiles.encodeAac(sourcePcm, to: target, token: token) { fraction in
+                report("writing", "음원 저장 중", 0.8 + (Double(index) + fraction * 0.9) * 0.05)
+            }
+            _ = try AudioFiles.decode(target, to: verification, token: token, expectedFrames: frames)
+            try FileManager.default.removeItem(at: verification)
+            report("writing", "음원 저장 중", 0.8 + Double(index + 1) * 0.05)
         }
         try FileManager.default.removeItem(at: decoded)
         try FileManager.default.removeItem(at: input)
         let performance = staging.appendingPathComponent("performance.json")
         var timings = try JSONSerialization.jsonObject(with: Data(contentsOf: performance)) as? [String: Any] ?? [:]
+        timings.removeValue(forKey: "flacMs")
+        timings["aacMs"] = Date().timeIntervalSince(encodingStarted) * 1000
+        timings["separationTotalMs"] = (timings["separationTotalMs"] as? Double ?? 0) + (timings["aacMs"] as? Double ?? 0)
+        timings["stemBytes"] = try ["vocals", "drums", "bass", "other"].map {
+            try staging.appendingPathComponent("\($0).m4a").resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        }
         timings["downloadMs"] = downloadMs; timings["decodeMs"] = decodeMs
         timings["totalMs"] = Date().timeIntervalSince(started) * 1000
         try JSONSerialization.data(withJSONObject: timings, options: [.prettyPrinted, .sortedKeys]).write(to: performance, options: .atomic)
@@ -272,9 +289,9 @@ final class SeparationJobs {
                 guard let self, self.id == id else { return }
                 let timingData = try Data(contentsOf: staging.appendingPathComponent("performance.json"))
                 let timings = try JSONSerialization.jsonObject(with: timingData) as? [String: Any] ?? [:]
-                let detail = String(format: "4파트 FLAC 저장 완료 · 다운로드 %.1f초 · 분리 %.1f초 · 전체 %.1f초",
+                let detail = String(format: "4파트 AAC 저장 완료 · 다운로드 %.1f초 · 분리 %.1f초 · 전체 %.1f초",
                     (timings["downloadMs"] as? Double ?? 0) / 1000, (timings["separationTotalMs"] as? Double ?? 0) / 1000, (timings["totalMs"] as? Double ?? 0) / 1000)
-                try self.library.register(id: id, title: result.0, duration: Double(result.1) / 44100, staging: staging)
+                try self.library.register(id: id, title: result.0, duration: Double(result.1) / 44100, staging: staging, sourceFrames: result.1)
                 try? FileManager.default.removeItem(at: result.2)
                 if case .youtube(let url) = source, let videoID = try? YouTubeDownload.videoID(url) { try? downloadCache.remove(videoID) }
                 self.finish(id: id, success: true, detail: detail, title: result.0)

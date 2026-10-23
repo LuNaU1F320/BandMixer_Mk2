@@ -25,6 +25,7 @@ struct LibraryTrack: Codable {
     var cover: String?
     var duration: Double
     var settings = TrackSettings()
+    var sourceFrames: Int64?
 }
 struct LibrarySnapshot: Codable {
     var tracks: [LibraryTrack] = []
@@ -90,6 +91,7 @@ final class LibraryStore {
                 throw AppFailure("라이브러리 기록이 올바르지 않습니다. 기존 파일을 보존합니다.")
             }
             _ = try track.settings.validated()
+            if let frames = track.sourceFrames, frames <= 0 { throw AppFailure("원래 음원 길이가 올바르지 않습니다.") }
             for path in track.stems { _ = try resolve(path) }
             if let cover = track.cover { _ = try resolve(cover) }
         }
@@ -139,16 +141,21 @@ final class LibraryStore {
         catch { try? FileManager.default.removeItem(at: destination); throw error }
         if let old, old.hasPrefix(id + "/") { try? FileManager.default.removeItem(at: resolve(old)) }
     }
-    func register(id: String, title: String, duration: Double, staging: URL) throws {
+    func register(id: String, title: String, duration: Double, staging: URL, sourceFrames: Int64? = nil) throws {
         guard UUID(uuidString: id) != nil, !snapshot.tracks.contains(where: { $0.id == id }), duration > 0 else { throw AppFailure("곡 등록 정보가 올바르지 않습니다.") }
         let destination = try resolve(id)
-        let names = ["vocals", "drums", "bass", "other"].map { "\($0).flac" }
-        for name in names { try AudioFiles.validateFlac(staging.appendingPathComponent(name), frames: Int64((duration * 44100).rounded())) }
+        let names = ["vocals", "drums", "bass", "other"].map { "\($0).\(sourceFrames == nil ? "flac" : "m4a")" }
+        let frames = sourceFrames ?? Int64((duration * 44100).rounded())
+        guard frames > 0, abs(Double(frames) / 44100 - duration) < 1.0 / 44100 else { throw AppFailure("곡 길이 기록이 다릅니다.") }
+        for name in names {
+            if sourceFrames != nil { try AudioFiles.validateAac(staging.appendingPathComponent(name), frames: frames) }
+            else { try AudioFiles.validateFlac(staging.appendingPathComponent(name), frames: frames) }
+        }
         try FileManager.default.moveItem(at: staging, to: destination)
         do {
             var next = snapshot
             let cover = FileManager.default.fileExists(atPath: destination.appendingPathComponent("cover.jpg").path) ? "\(id)/cover.jpg" : nil
-            next.tracks.append(LibraryTrack(id: id, title: title, stems: names.map { "\(id)/\($0)" }, cover: cover, duration: duration))
+            next.tracks.append(LibraryTrack(id: id, title: title, stems: names.map { "\(id)/\($0)" }, cover: cover, duration: duration, sourceFrames: sourceFrames))
             next.selectedId = id
             try commit(next)
         } catch { try? FileManager.default.removeItem(at: destination); throw error }

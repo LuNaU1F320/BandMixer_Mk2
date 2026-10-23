@@ -7,6 +7,89 @@ import UniformTypeIdentifiers
 
 @MainActor
 final class AppTests: XCTestCase {
+    func testAacFrameBoundariesAlignmentAndRegistration() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let token = try JobCancellation()
+        var lastEncoded: URL!
+        for count in [1, 1023, 1024, 1025, 176437] {
+            var samples = [Int16](repeating: 0, count: count * 2)
+            if count > 8192 {
+                for frame in [2048, count - 2048] {
+                    samples[frame * 2] = 24000; samples[frame * 2 + 1] = -24000
+                }
+            } else { samples[0] = 12000; samples[1] = -12000 }
+            let pcm = root.appendingPathComponent("\(count).pcm")
+            try samples.withUnsafeBytes { try Data($0).write(to: pcm) }
+            let encoded = root.appendingPathComponent("\(count).m4a")
+            try AudioFiles.encodeAac(pcm, to: encoded, token: token)
+            try AudioFiles.validateAac(encoded, frames: Int64(count))
+            let decoded = root.appendingPathComponent("decoded.pcm")
+            XCTAssertEqual(try AudioFiles.decode(encoded, to: decoded, token: token, expectedFrames: Int64(count)), Int64(count))
+            XCTAssertThrowsError(try AudioFiles.validateAac(encoded, frames: Int64(count + 1)))
+            if count > 8192 {
+                let actual = try Data(contentsOf: decoded)
+                for frame in [2048, count - 2048] {
+                    let peak = ((frame - 128)...(frame + 128)).max { a, b in
+                        actual.withUnsafeBytes { bytes in
+                            abs(Int(bytes.loadUnaligned(fromByteOffset: a * 4, as: Int16.self))) <
+                                abs(Int(bytes.loadUnaligned(fromByteOffset: b * 4, as: Int16.self)))
+                        }
+                    }!
+                    XCTAssertLessThanOrEqual(abs(peak - frame), 1, "AAC priming must not shift the source")
+                }
+            }
+            lastEncoded = encoded
+        }
+        let store = try LibraryStore(root: root.appendingPathComponent("library"))
+        let id = UUID().uuidString
+        let staging = store.pending.appendingPathComponent(id)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        for stem in ["vocals", "drums", "bass", "other"] {
+            try FileManager.default.copyItem(at: lastEncoded, to: staging.appendingPathComponent("\(stem).m4a"))
+        }
+        try store.register(id: id, title: "AAC", duration: 176437.0 / 44100, staging: staging, sourceFrames: 176437)
+        let restored = try LibraryStore(root: store.root).snapshot.tracks[0]
+        XCTAssertEqual(restored.sourceFrames, 176437)
+        XCTAssertTrue(restored.stems.allSatisfy { $0.hasSuffix(".m4a") })
+        for path in restored.stems { XCTAssertTrue(FileManager.default.fileExists(atPath: try store.resolve(path).path)) }
+    }
+    func testAacCancellationAndWriteFailurePreservePcm() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let pcm = root.appendingPathComponent("source.pcm")
+        let original = Data(repeating: 0, count: 176437 * 4)
+        try original.write(to: pcm)
+        let cancelled = try JobCancellation()
+        let output = root.appendingPathComponent("cancelled.m4a")
+        XCTAssertThrowsError(try AudioFiles.encodeAac(pcm, to: output, token: cancelled) { _ in cancelled.cancel() })
+        XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
+        let token = try JobCancellation()
+        XCTAssertThrowsError(try AudioFiles.encodeAac(pcm, to: root.appendingPathComponent("missing/out.m4a"), token: token))
+        XCTAssertEqual(try Data(contentsOf: pcm), original)
+    }
+    func testNewSeparationStoresOnlyAacAndPreservesCompletedResumePcm() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fixture = Bundle(for: Self.self).resourceURL!.appendingPathComponent("fixtures/input.wav")
+        let token = try JobCancellation()
+        let staging = root.appendingPathComponent("staging")
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        let result = try await Task.detached {
+            try await SeparationWorker.run(source: .file(fixture), staging: staging, token: token,
+                resumeRoot: root.appendingPathComponent("resume"), report: { _, _, _ in })
+        }.value
+        let names = try FileManager.default.contentsOfDirectory(atPath: staging.path).sorted()
+        XCTAssertEqual(names, ["bass.m4a", "drums.m4a", "other.m4a", "performance.json", "vocals.m4a"])
+        for index in 0..<4 { XCTAssertEqual(try AudioFiles.frames(result.2.appendingPathComponent("\(index).pcm")), result.1) }
+        let totalBytes = try ["vocals", "drums", "bass", "other"].reduce(0) { sum, stem in
+            sum + (try staging.appendingPathComponent("\(stem).m4a").resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+        }
+        XCTAssertLessThan(Double(totalBytes), Double(result.1) / 44100 * 4 * 20000 + 16384)
+    }
     func testJobFailureMessagesAndDownloadCancellationPolicy() throws {
         let token = try JobCancellation()
         XCTAssertFalse(token.keepsBackgroundDownload)

@@ -60,7 +60,7 @@ final class AppModel {
             try library.select(id); loadedID = id
             let files = try track.stems.map { try library.resolve($0) }
             sendLibrary()
-            await player.load(files, settings: try track.settings.validated(), master: library.snapshot.masterVolume)
+            await player.load(files, settings: try track.settings.validated(), master: library.snapshot.masterVolume, sourceFrames: track.sourceFrames)
             if loadedID == id, let current = library.snapshot.tracks.first(where: { $0.id == id }) {
                 player.apply(try current.settings.validated(), master: library.snapshot.masterVolume)
             }
@@ -133,7 +133,7 @@ final class AppModel {
                 if id == loadedID { player.stop(); loadedID = nil }
                 try library.delete(id); sendLibrary()
                 if loadedID == nil, let next = library.snapshot.selectedId { Task { @MainActor in await load(next) } }
-            case "convertTrackToFlac": throw AppFailure("iOS에서 새로 분리한 곡은 이미 FLAC으로 저장됩니다.")
+            case "convertTrackToFlac": throw AppFailure("iOS에서 새로 분리한 곡은 AAC로 저장됩니다.")
             default: throw AppFailure("지원하지 않는 명령입니다.")
             }
             sendPlayback()

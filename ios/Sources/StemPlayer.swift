@@ -120,7 +120,7 @@ final class StemPlayer {
         if let cache { try? FileManager.default.removeItem(at: cache) }; cache = nil
         state = PlaybackState()
     }
-    func load(_ files: [URL], settings: TrackSettings, master: Float) async {
+    func load(_ files: [URL], settings: TrackSettings, master: Float, sourceFrames: Int64? = nil) async {
         stop()
         let version = generation
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("playback-\(UUID().uuidString)")
@@ -134,7 +134,7 @@ final class StemPlayer {
                     for (i, file) in files.enumerated() {
                         try token.check()
                         let output = directory.appendingPathComponent("\(i).pcm")
-                        let frames = try AudioFiles.decode(file, to: output, token: token)
+                        let frames = try AudioFiles.decode(file, to: output, token: token, expectedFrames: sourceFrames)
                         guard length == nil || length == frames else { throw AppFailure("파트별 길이가 다릅니다.") }
                         length = frames; outputs.append(output)
                     }

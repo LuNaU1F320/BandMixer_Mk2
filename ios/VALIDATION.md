@@ -213,3 +213,12 @@ Windows 샌드박스에서는 Git Bash의 프로세스 시작과 CMake/MSVC 디�
 - IPA `ios/build/free-device-test/BandMixer-0.1.10-test-unsigned.ipa`, 51,373,093 bytes, SHA-256 `412e5c420a638b155096e98eb8647bed4943eecb641a022a62368dfb35496f2d`. ZIP CRC·모델 SHA·Mach-O0755 확인. 별도 ZIP/plist로 0.1.10/11·최소18.0·iPhoneOS·family[1,2]·아이콘·문서 공유=true 확인.
 - 공유 JS/CSS/HTML은 URL/스타일 변환·줄바꿈 정규화 후 소스 일치, iOS 한 줄 헤더 CSS/Bridge와 동봉 노트 일치. 모델 JSON/ONNX는 이전과 바이트 동일. IPA +9,816 bytes, 압축 해제 payload73,455,844 bytes(+20,967). Actions 이력26건=성공11/실패10/취소5. 이전 IPA 보존.
 - 최종 한 줄 헤더 프리뷰 스크린샷은 ios/build/preview-library-header-020.png. 세줄·제목·곡 수 가로/세로 한 줄 표시를 확인했다. 실제 iPad 커버 복구/선택 유지/메뉴·회전·복귀는 미검증. 같은 계정으로 iLoader 덮어 설치해 확인한다.
+
+
+## 0.1.11 (12) AAC 저장 변경 — 2026-10-23
+
+- 새 곡은 네이티브 `BandMixerSeparatePcm`으로 기존 v1 체크포인트 PCM까지 처리한 뒤 Swift `AVAudioFile`로 AAC-LC 128kbps M4A를 저장한다. 원래 프레임 수는 선택 필드 `sourceFrames`로 기록하며, 기존 FLAC 기록은 필드 없이 유지한다. 등록 전 실제 PCM 디코딩 길이를 검사한다.
+- Windows: `cmd /d /c ios\build\native-tests\build-stability.cmd` 후 `engine-tests-stability.exe <model.json의 모델> android/app/src/test/resources/scnet/input.pcm <새 결과 폴더>` PASS. PCM 전용 실제 SCNet 추론에서 FLAC 미생성, 완료 체크포인트의 재추론 없는 기존 FLAC 저장/왕복, 길이·취소·저장 실패를 확인했다. 결과: `ios/build/native-tests/aac-pcm-271443fbc0a8409db420067409d4e745`.
+- `node ios/scripts/test_bridge.cjs`, `.venv/Scripts/python.exe -B ios/scripts/prepare.py` PASS. 새 AAC 프레임 경계/임펄스 정렬/등록과 재읽기/취소/쓰기 실패/실제 분리 결과 정리 XCTest를 추가했다. Apple AAC 인코더 검사는 Windows에서 실행할 수 없어 macOS 검사 대기다.
+- 실기기 청취·재생/탐색/반복·백그라운드·실제 저장 용량은 미검증이다. 최종 압축 파트 외에 재생 캐시/이어하기 PCM은 별도 임시 공간을 사용한다. Android 소스와 빌드는 보류했다.
+- `cmd /d /c ios\build\native-tests\build-checkpoint.cmd` 후 `.venv/Scripts/python.exe -B ios/scripts/test_checkpoint.py ios/build/native-tests/checkpoint-tests.exe` PASS. 929313프레임 중 619164프레임에서 실제 프로세스를 종료하고 미커밋 꼬리·중첩 자료 누락/손상/불일치 후 복구 PCM이 전체 실행과 바이트 동일했다. 정상 중첩은 남은 2회 추론, 완료 체크포인트는 추론 0회, RAM 정책 간 최대 PCM 차이는 네 파트 모두 1이었다. Windows 호스트 검사이며 iOS 강제 종료/백그라운드 검증은 아니다.

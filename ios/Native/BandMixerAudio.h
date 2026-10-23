@@ -16,6 +16,11 @@ bool BandMixerSeparate(const char* model, const char* pcm, const char* directory
                        const char* checkpointDirectory, uint64_t physicalMemoryBytes,
                        BandMixerCancellation token, BandMixerProgress progress, void* context,
                        char* error, int errorCapacity);
+// Finish inference/checkpoint PCM only; Swift owns the final AAC export.
+bool BandMixerSeparatePcm(const char* model, const char* pcm, const char* directory,
+                          const char* checkpointDirectory, uint64_t physicalMemoryBytes,
+                          BandMixerCancellation token, BandMixerProgress progress, void* context,
+                          char* error, int errorCapacity);
 bool BandMixerEncodeFlac(const char* pcm, const char* target, BandMixerCancellation token, char* error, int capacity);
 bool BandMixerDecodeFlac(const char* source, const char* pcm, BandMixerCancellation token, char* error, int capacity);
 typedef void* BandMixerPlayback;

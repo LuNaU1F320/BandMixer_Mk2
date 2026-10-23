@@ -135,9 +135,9 @@ bool BandMixerDecodeFlac(const char* source,const char* pcm,BandMixerCancellatio
         return true;
     } catch (const std::exception& e) { copyError(error,capacity,e.what()); return false; }
 }
-bool BandMixerSeparate(const char* model,const char* pcm,const char* directory,const char* checkpointDirectory,
+static bool separate(const char* model,const char* pcm,const char* directory,const char* checkpointDirectory,
                        uint64_t physicalMemoryBytes,BandMixerCancellation token,
-                       BandMixerProgress progress,void* context,char* error,int capacity) {
+                       BandMixerProgress progress,void* context,char* error,int capacity,bool exportFlac) {
     using namespace bandmixer;
     using Clock=std::chrono::steady_clock;
     auto ms=[](Clock::duration d) { return std::chrono::duration<double,std::milli>(d).count(); };
@@ -224,7 +224,7 @@ bool BandMixerSeparate(const char* model,const char* pcm,const char* directory,c
         for (auto& f:files) { f.flush(); require(f.good(),"PCM 저장에 실패했습니다."); f.close(); }
         }
         const auto flacStarted=Clock::now();
-        for (int i=0;i<4;++i) {
+        for (int i=0;exportFlac && i<4;++i) {
             check(token); if (progress) progress(context,0.8+i*0.05,"writing");
             const auto source=checkpoint.pcm(i).string();
             const auto target=(root/(std::string(names[i])+".flac")).string();
@@ -237,4 +237,15 @@ bool BandMixerSeparate(const char* model,const char* pcm,const char* directory,c
             <<",\"separationTotalMs\":"<<ms(Clock::now()-started)<<"}";
         require(timings.good(),"처리 시간 기록에 실패했습니다."); return true;
     } catch (const std::exception& e) { copyError(error,capacity,e.what()); return false; }
+}
+
+bool BandMixerSeparate(const char* model,const char* pcm,const char* directory,const char* checkpointDirectory,
+                       uint64_t physicalMemoryBytes,BandMixerCancellation token,
+                       BandMixerProgress progress,void* context,char* error,int capacity) {
+    return separate(model,pcm,directory,checkpointDirectory,physicalMemoryBytes,token,progress,context,error,capacity,true);
+}
+bool BandMixerSeparatePcm(const char* model,const char* pcm,const char* directory,const char* checkpointDirectory,
+                          uint64_t physicalMemoryBytes,BandMixerCancellation token,
+                          BandMixerProgress progress,void* context,char* error,int capacity) {
+    return separate(model,pcm,directory,checkpointDirectory,physicalMemoryBytes,token,progress,context,error,capacity,false);
 }

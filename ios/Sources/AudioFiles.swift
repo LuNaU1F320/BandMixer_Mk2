@@ -49,11 +49,13 @@ enum AudioFiles {
         }
         return model
     }
-    static func decode(_ source: URL, to target: URL, token: JobCancellation) throws -> Int64 {
+    static func decode(_ source: URL, to target: URL, token: JobCancellation, expectedFrames: Int64? = nil) throws -> Int64 {
         try token.check()
         if source.pathExtension.lowercased() == "flac", try isStandardFlac(source) {
             try native { BandMixerDecodeFlac(source.path, target.path, token.handle, $0, $1) }
-            return try frames(target)
+            let count = try frames(target)
+            guard expectedFrames == nil || expectedFrames == count else { throw AppFailure("파트 길이가 원래 음원과 다릅니다.") }
+            return count
         }
         // AVAudioConverter owns sample-rate and channel conversion; no whole-song allocation.
         let file: AVAudioFile
@@ -89,7 +91,62 @@ enum AudioFiles {
             if status == .error { throw AppFailure("오디오 변환에 실패했습니다.") }
         }
         try writer.synchronize()
-        return try frames(target)
+        let count = try frames(target)
+        guard expectedFrames == nil || expectedFrames == count else { throw AppFailure("파트 길이가 원래 음원과 다릅니다.") }
+        return count
+    }
+    static func encodeAac(_ pcm: URL, to target: URL, token: JobCancellation,
+                          progress: (Double) -> Void = { _ in }) throws {
+        try token.check()
+        let count = try frames(pcm)
+        guard !FileManager.default.fileExists(atPath: target.path),
+              let format = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 44100, channels: 2, interleaved: true),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8192) else {
+            throw AppFailure("AAC 저장을 준비할 수 없습니다.")
+        }
+        let reader = try FileHandle(forReadingFrom: pcm); defer { try? reader.close() }
+        // ExtAudioFile (used by AVAudioFile) writes the codec's priming/remainder metadata.
+        // Release the writer before validation so the container is fully finalized.
+        var writer: AVAudioFile?
+        do {
+            writer = try AVAudioFile(forWriting: target, settings: [
+                AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100.0,
+                AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 128000
+            ], commonFormat: .pcmFormatInt16, interleaved: true)
+            var written: Int64 = 0
+            var lastReport = Date.distantPast
+            while written < count {
+                try token.check()
+                let length = Int(min(8192, count - written))
+                let data = try reader.read(upToCount: length * 4) ?? Data()
+                guard data.count == length * 4, let destination = buffer.audioBufferList.pointee.mBuffers.mData else {
+                    throw AppFailure("AAC 저장 중 PCM을 읽지 못했습니다.")
+                }
+                buffer.frameLength = AVAudioFrameCount(length)
+                data.copyBytes(to: destination.assumingMemoryBound(to: UInt8.self), count: data.count)
+                try writer!.write(from: buffer)
+                written += Int64(length)
+                let now = Date()
+                if written == count || now.timeIntervalSince(lastReport) >= 0.5 {
+                    progress(Double(written) / Double(count)); lastReport = now
+                }
+            }
+            writer = nil
+            try token.check()
+            try validateAac(target, frames: count)
+        } catch {
+            writer = nil
+            try? FileManager.default.removeItem(at: target)
+            throw error
+        }
+    }
+    static func validateAac(_ url: URL, frames: Int64) throws {
+        let file = try AVAudioFile(forReading: url)
+        guard frames > 0, file.length == frames,
+              file.fileFormat.streamDescription.pointee.mFormatID == kAudioFormatMPEG4AAC,
+              file.fileFormat.sampleRate == 44100, file.fileFormat.channelCount == 2 else {
+            throw AppFailure("AAC 파트 길이 또는 형식이 다릅니다.")
+        }
     }
     private static func isStandardFlac(_ url: URL) throws -> Bool {
         let file = try FileHandle(forReadingFrom: url); defer { try? file.close() }
