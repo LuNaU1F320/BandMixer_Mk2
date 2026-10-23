@@ -1,0 +1,36 @@
+{
+  "model": {
+    "file": "htdemucs_core_fp32.onnx",
+    "sha256": "25f3bdcb79ed9abc22b347dc65b9662ce6f8f7e266397862cfeed1716f63763d",
+    "sourceWeightsSha256": "8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4",
+    "precision": "float32",
+    "exportScript": "pc/scripts/export-demucs-onnx.py"
+  },
+  "onnxruntime": {
+    "version": "1.17.1",
+    "url": "https://github.com/microsoft/onnxruntime/releases/download/v1.17.1/onnxruntime-win-x64-1.17.1.zip",
+    "files": {
+      "onnxruntime.dll": "b9dba35ec85d49c0186332c19a01601ae598ede701b79dcc70de50d4dba36fa6",
+      "onnxruntime_providers_shared.dll": "ba645bf03bd60df622cf27d6111d1359506a90d0e3b5558f0a271f0b560cf97c"
+    },
+    "headers": {
+      "cpu_provider_factory.h": "e2f658eeace78d79a8df82f233dcdeea135db498a77766156054bfc0d1d06c21",
+      "onnxruntime_cxx_api.h": "2fffb1a3d9c57e801ac27356ca2289c902abac0f95cf135a551021835d66ebb1",
+      "onnxruntime_cxx_inline.h": "397f5492d746c8fa115b0142aa682ba3b6cdcc0f6f10c6c50986f8352cea37ea",
+      "onnxruntime_c_api.h": "91c948993acb1d04ef548c3f191614eb5c235f8f56b5cb0eafe0a418c663d8f5",
+      "onnxruntime_float16.h": "e9b9773e9db8a1795160e4b86332d20c73c076c04847a4ac5f77678d06f2b740",
+      "onnxruntime_lite_custom_op.h": "50951cfbe51c580ed07d07c3019ef9d645fc07e9cea548b36b1ba1282ef420e2",
+      "onnxruntime_run_options_config_keys.h": "c32a0725408144461dac591b19f2190ed4f31e5688f773c4d66a318d761866f8",
+      "onnxruntime_session_options_config_keys.h": "73d87214da88ea34afe0e30ce769a35509cd0b6159a4af57f56f9baf24190491",
+      "onnxruntime_training_cxx_api.h": "cdfbaf04ddeeb17b7ca5dd73dd9df02d9f7f7f4e2564cc7488c3e4a6415c01db",
+      "onnxruntime_training_cxx_inline.h": "559a2e534392980c850683e1eeafaab26ff729ef037cb3c4b292ddf7056f3c09",
+      "onnxruntime_training_c_api.h": "728ab2f035ff3f0b93ee6343727434c52271552da4f51eab65c07781cdaa4655",
+      "provider_options.h": "74f8accd5b30fbfe8abb24ca279e634657b446bf5b9be520badaaebcea63cade"
+    }
+  },
+  "downloader": {
+    "version": "2026.10.21",
+    "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.10.21/yt-dlp.exe",
+    "sha256": "33121d192d706e62f684a06f80918e3f3a8ba52ac3a65213b6951c39c7d9f555"
+  }
+}

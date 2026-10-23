@@ -39,12 +39,8 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "resources/runtime/": "resources/runtime/",
       "resources/licenses/": "resources/licenses/",
-      "resources/models/": "resources/models/",
       "resources/README.txt": "resources/README.txt",
-      "resources/python-packages.json": "resources/python-packages.json",
-      "resources/model-manifest.json": "resources/model-manifest.json",
       "resources/SoundTouch.dll": "SoundTouch.dll",
       "resources/native/msvcp140.dll": "msvcp140.dll",
       "resources/native/msvcp140_1.dll": "msvcp140_1.dll",
@@ -52,7 +48,14 @@
       "resources/native/msvcp140_atomic_wait.dll": "msvcp140_atomic_wait.dll",
       "resources/native/msvcp140_codecvt_ids.dll": "msvcp140_codecvt_ids.dll",
       "resources/native/vcruntime140.dll": "vcruntime140.dll",
-      "resources/native/vcruntime140_1.dll": "vcruntime140_1.dll"
+      "resources/native/vcruntime140_1.dll": "vcruntime140_1.dll",
+      "resources/runtime/ffmpeg.exe": "resources/runtime/ffmpeg.exe",
+      "resources/runtime/ffprobe.exe": "resources/runtime/ffprobe.exe",
+      "resources/runtime/yt-dlp.exe": "resources/runtime/yt-dlp.exe",
+      "resources/models/htdemucs_core_fp32.onnx": "resources/models/htdemucs_core_fp32.onnx",
+      "../separation/native-dependencies.json": "resources/native-dependencies.json",
+      "resources/native/onnxruntime.dll": "onnxruntime.dll",
+      "resources/native/onnxruntime_providers_shared.dll": "onnxruntime_providers_shared.dll"
     },
     "windows": {
       "nsis": {

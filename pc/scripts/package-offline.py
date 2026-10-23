@@ -10,7 +10,6 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKSPACE = ROOT.parent
 
 def main():
-    shutil.copyfile(ROOT / "separation/worker.py", ROOT / "src-tauri/resources/runtime/worker.py")
     subprocess.run([str(WORKSPACE / ".venv/Scripts/python.exe"), str(ROOT / "scripts/check-release.py")], cwd=ROOT, check=True)
     env = os.environ.copy()
     cargo_home = WORKSPACE / ".tools/cargo"
@@ -24,7 +23,10 @@ def main():
     subprocess.run(["node", str(ROOT / "node_modules/@tauri-apps/cli/tauri.js"), "build", "--config", str(ROOT / "src-tauri/tauri.offline.conf.json")], cwd=ROOT, env=env, check=True)
     version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
     source = ROOT / f"src-tauri/target/release/bundle/nsis/BandMixer Mk2_{version}_x64-setup.exe"
-    output = ROOT / "Build" / source.name
+    import datetime
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    output = ROOT / "Build" / f"BandMixer Mk2_{version}_x64-setup-native-{stamp}.exe"
+    if output.exists(): raise SystemExit(f"Refusing to overwrite: {output}")
     output.parent.mkdir(exist_ok=True)
     shutil.copyfile(source, output)
     with output.open("rb") as file: digest = hashlib.file_digest(file, "sha256").hexdigest()

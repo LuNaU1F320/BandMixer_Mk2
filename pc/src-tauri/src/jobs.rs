@@ -83,13 +83,13 @@ mod tests {
 }
 pub fn runtime(resources: &Path) -> Result<PathBuf, String> {
     let root = resources.join("resources/runtime");
-    if !root.join("python.exe").is_file() || !root.join("worker.py").is_file() || !root.join("ffmpeg.exe").is_file() { return Err("내장 분리 런타임이 없습니다. 개발 환경에서는 prepare-runtime.py를 실행하세요.".into()); }
+    if !root.join("ffmpeg.exe").is_file() || !root.join("ffprobe.exe").is_file() || !root.join("yt-dlp.exe").is_file() || !resources.join("resources/models/htdemucs_core_fp32.onnx").is_file() { return Err("내장 분리 런타임이 없습니다. 개발 환경에서는 prepare-runtime.py를 실행하세요.".into()); }
     Ok(root)
 }
 pub fn run(app: &AppHandle, jobs: &Arc<Jobs>, resources: &Path, request: &Path) -> Result<(), String> {
     let root = runtime(resources)?;
-    let mut command = Command::new(root.join("python.exe"));
-    command.arg("-B").arg("-u").arg(root.join("worker.py")).arg("--request").arg(request).arg("--models").arg(resources.join("resources/models"));
+    let mut command = Command::new(std::env::current_exe().map_err(|e| e.to_string())?);
+    command.arg("--audio-worker").arg(request).arg(resources);
     command.env("PATH", format!("{};{}", root.display(), std::env::var("PATH").unwrap_or_default()));
     command.env("HF_HUB_OFFLINE", "1");
     command.stdout(Stdio::piped()).stderr(Stdio::from(fs::File::create(request.with_extension("log")).map_err(|e| e.to_string())?));

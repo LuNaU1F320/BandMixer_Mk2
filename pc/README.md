@@ -4,7 +4,7 @@ Windows x64용 로컬 음원 분리·파트 연습 앱입니다. 원곡을 보�
 
 ## 사용
 
-`Build/BandMixer Mk2_0.3.3_x64-setup.exe` 하나로 오프라인 설치합니다. 설치 과정의 **라이브러리 저장 위치**에서 분리 음원과 곡 설정을 저장할 폴더를 선택합니다. 런타임·모델·FFmpeg·WebView2 설치 지원을 EXE에 포함하므로 별도 `runtime.zip`, UVR·Python·CUDA 설치나 복잡한 환경 설정이 필요하지 않습니다. CPU 전용 PyTorch를 사용하며 2스레드 제한은 두지 않습니다. 로컬 파일(WAV·MP3·FLAC·OGG)을 선택하거나 놓아서 분리할 수 있으며, 유튜브 링크를 입력하면 음원과 썸네일을 직접 내려받아 4파트로 분리합니다. 분리 완료 결과만 라이브러리에 저장합니다.
+`Build/BandMixer Mk2_0.3.3_x64-setup.exe` 하나로 오프라인 설치합니다. 설치 과정의 **라이브러리 저장 위치**에서 분리 음원과 곡 설정을 저장할 폴더를 선택합니다. 런타임·모델·FFmpeg·WebView2 설치 지원을 EXE에 포함하므로 별도 `runtime.zip`, UVR·Python·CUDA 설치나 복잡한 환경 설정이 필요하지 않습니다. 현재 소스는 기존 HTDemucs 가중치를 FP32 ONNX Runtime CPU로 실행하며 추론은 4스레드입니다. 새 네이티브 설치 파일은 기존 파일과 구분되는 `*-setup-native-<시각>.exe`로 생성합니다. 로컬 파일(WAV·MP3·FLAC·OGG)을 선택하거나 놓아서 분리할 수 있으며, 유튜브 링크를 입력하면 음원과 썸네일을 직접 내려받아 4파트로 분리합니다. 분리 완료 결과만 라이브러리에 저장합니다.
 
 - 유튜브 링크 입력 시 제목과 썸네일(커버)을 자동으로 가져오며, 다운로드 진행률을 실시간으로 안내합니다.
 - 파트별 볼륨·뮤트, 전체 반복, 탐색, 재생·일시정지를 지원합니다.
@@ -35,26 +35,30 @@ Windows x64용 로컬 음원 분리·파트 연습 앱입니다. 원곡을 보�
 ```powershell
 npm.cmd ci
 ..\.venv\Scripts\python.exe -m pip install -r separation\requirements.txt
-..\.venv\Scripts\python.exe scripts\prepare-runtime.py
+..\.venv\Scripts\python.exe -B scripts\export-demucs-onnx.py
+..\.venv\Scripts\python.exe -B scripts\verify-demucs-parity.py
+..\.venv\Scripts\python.exe -B scripts\prepare-runtime.py
 .\scripts\dev.ps1
 ```
 
-설치 파일·`src-tauri/target`·패키징용 `src-tauri/resources/runtime`·`artifacts`·`dist`는 로컬에 보존하며 GitHub 업로드에서는 제외합니다. 새로 복제한 환경에서는 `..\.venv\Scripts\python.exe scripts\prepare-runtime.py`로 런타임과 모델을 준비합니다. 기존 모델이 있는 이 PC에서 런타임만 다시 준비할 때는 `--skip-model-download`를 사용할 수 있습니다. Rust 빌드 캐시는 다음 빌드에서 재생성됩니다.
+빌드용 Python/PyTorch와 원본 `955717e8-8726e21a.th`는 모델 변환·비교 검증에만 사용합니다. 새 환경은 기존 고정 requirements와 모델 준비 기록을 참고해 원본 가중치를 확보하고, `separation/native-dependencies.json`의 원본 해시를 확인합니다. export 후 ONNX 해시가 고정 값과 다르면 준비 스크립트가 거부하므로 변환 환경·차이를 조사해야 합니다. 임의로 해시를 바꿔 통과시키지 않습니다.
 
-네이티브 의존성은 `native/vendor`에 miniaudio 0.11.23과 SoundTouch 2.3.3 원본을 준비합니다. `scripts/setup-native.ps1`로 다운로드할 수 있습니다. FFmpeg 9.0.2 essentials의 압축을 `../.tools/ffmpeg`에 풀어 두면 런타임 준비 스크립트가 실행 파일과 라이선스를 포함합니다.
+`prepare-runtime.py`는 ORT 1.17.1 헤더/DLL과 yt-dlp 2026.10.21을 고정 해시로 검증하고 모델을 배치합니다. miniaudio·SoundTouch·FFmpeg은 `scripts/setup-native.ps1`로 먼저 준비합니다. `.tools/`, `.venv/`, `artifacts/` 및 원본 모델은 보존하지만 새 설치 번들에는 명시된 실행 파일·ONNX·DLL만 포함합니다. 일반 Python·PyTorch·audio-separator·원본 .th는 동봉하지 않습니다. standalone yt-dlp 내부의 Python은 별도입니다.
+
+네이티브 비교 검사는 저장소 루트에서 `python pc/scripts/build-native-demucs.py`, `python pc/scripts/generate-dsp-vectors.py`, `pc/artifacts/test_dsp_standalone.exe`, `python pc/scripts/verify-native-parity.py` 순으로 실행합니다. 실제 앱 실행 파일 경로는 빌드 후 `python pc/scripts/test-native-worker.py`로 확인합니다.
 
 ```powershell
 .\scripts\dev.ps1 -Package
 ```
 
-`-Package`는 모델 캐시 해시, CPU 런타임과 최신 worker를 확인한 뒤 단일 오프라인 설치 EXE를 생성합니다. 산출물은 `Build/BandMixer Mk2_0.3.3_x64-setup.exe`입니다. 설치 시 외부 ZIP을 압축 해제하는 PowerShell 프로세스는 사용하지 않습니다. 설치 폴더의 앱 전용 런타임만 교체하며 기존 라이브러리는 보존합니다.
+`-Package`는 고정 모델·ORT·다운로드 도구 해시와 자원 목록을 검사한 뒤 단일 오프라인 설치 EXE를 생성합니다. 새 파일명은 `Build/BandMixer Mk2_0.3.3_x64-setup-native-<시각>.exe`이며 기존 설치 파일은 덮어쓰지 않습니다. 설치 시 외부 ZIP을 압축 해제하는 PowerShell 프로세스는 사용하지 않습니다. 설치 폴더의 앱 전용 런타임만 교체하며 기존 라이브러리는 보존합니다.
 
 ## 책임 경계
 
 - TypeScript 화면은 사용자 입력과 상태 표시를 담당합니다. PCM은 UI로 전달하지 않습니다.
 - Rust가 라이브러리 단일 저장, 곡 ID가 포함된 설정 저장, 분리 작업의 단일 실행·취소·종료를 담당합니다. 앱은 한 인스턴스만 실행됩니다.
 - miniaudio 생산 스레드가 네 파트를 같은 샘플 위치로 스트리밍·혼합하고 SoundTouch로 tempo를 처리합니다. 출력 콜백은 고정 크기 링 버퍼만 읽습니다.
-- Python worker는 JSON 요청 파일 하나를 받아 실행한 뒤 종료합니다. stdout JSONL 이벤트는 `active`, `stage`, `detail`, `progress`이며, 알 수 없는 진행률은 `null`입니다. 실제 로그는 stderr로 분리합니다.
+- 네이티브 작업 프로세스는 JSON 요청 파일 하나를 받아 실행한 뒤 종료합니다. stdout JSONL 이벤트는 `active`, `stage`, `detail`, `progress`이며, 알 수 없는 진행률은 `null`입니다. 실제 로그는 stderr로 분리합니다.
 - 분리 중간 결과는 `.pending-*` 폴더에 두고 네 결과의 길이·채널·샘플레이트를 검증한 뒤 라이브러리에 공개합니다. 취소·정상 종료에서는 worker 트리와 임시 결과를 정리합니다. 강제 전원 종료 후 남은 `.pending-*`는 완료 곡으로 등록되지 않습니다.
 
 향후 모바일은 화면·라이브러리·네이티브 재생 경계를 재사용할 수 있습니다. 모바일 단독 추론과 모바일 패키지는 구현하지 않았습니다.
@@ -71,4 +75,4 @@ npm.cmd ci
 
 `node scripts/check-patch-notes.mjs`로 독립 검사합니다. `npm run build`의 prebuild와 설치 패키지 사전 검사에서도 실행합니다. package.json·Tauri 버전이 일치하고 `## 버전 — ` 항목이 정확히 하나 있어야 합니다. 버전 변경 시 기존 Cargo 버전·잠금 파일도 정상 버전 관리 절차에 따라 맞춥니다.
 
-이번 미배포 변경은 설치 파일을 생성하지 않았습니다. 완료 유튜브 캐시는 라이브러리 루트의 `.downloads/<videoID>`에 저장하며 실패·취소·재실행 뒤 재사용하고 등록 성공 후 제거합니다. 부분 파일과 무결성 불일치 캐시는 재사용하지 않습니다. 기존 완료 곡은 캐시 정리 대상이 아닙니다.
+네이티브 전환의 실제 빌드·설치 파일 생성 여부는 `VALIDATION.md`의 2026-10-24 기록을 확인합니다. 완료 유튜브 캐시는 라이브러리 루트의 `.downloads/<videoID>`에 저장하며 실패·취소·재실행 뒤 재사용하고 등록 성공 후 제거합니다. 부분 파일과 무결성 불일치 캐시는 재사용하지 않습니다. 기존 완료 곡은 캐시 정리 대상이 아닙니다.

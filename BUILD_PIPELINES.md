@@ -100,10 +100,12 @@ npm.cmd ci
 ..\.venv\Scripts\python.exe -m pip install -r separation\requirements.txt
 # 최초 준비 또는 의존성이 없는 경우:
 .\scripts\setup-native.ps1
+..\.venv\Scripts\python.exe -B scripts\export-demucs-onnx.py
+..\.venv\Scripts\python.exe -B scripts\verify-demucs-parity.py
 ..\.venv\Scripts\python.exe -B scripts\prepare-runtime.py
 ```
 
-모델이 이미 검증돼 있고 재다운로드가 필요 없을 때만 `prepare-runtime.py --skip-model-download`를 사용한다. 런타임 worker를 직접 고치지 않고 원본 `pc/separation/worker.py`를 수정한 뒤 동기화한다. 버전은 package.json·Tauri·Cargo manifest/lock을 확인하고 해당 리비전에 패치 노트 검사가 있으면 먼저 통과시킨다.
+모델이 이미 검증돼 있고 재다운로드가 필요 없을 때만 `prepare-runtime.py --skip-model-download`를 사용한다. 새 PC 번들은 `src/separation.rs`의 네이티브 작업 경로를 사용한다. `pc/separation/worker.py`는 이전 PyTorch 기준 검증용이며 새 번들에 복사하지 않는다. 원본 가중치 확보·변환·해시 고정 절차는 `pc/README.md`를 따른다. 버전은 package.json·Tauri·Cargo manifest/lock을 확인하고 해당 리비전에 패치 노트 검사가 있으면 먼저 통과시킨다.
 
 ```powershell
 npm.cmd run build
@@ -114,13 +116,13 @@ npm.cmd run build
 재생/인코딩을 바꾼 경우 `scripts/test-native.py`, 분리를 바꾼 경우 `scripts/test-separation.py`를 추가 실행한다. 네이티브 검사는 debug Cargo 산출물 `playback.lib`/SoundTouch와 스크립트가 참조하는 VS 도구가 필요하다. 경로가 없으면 `scripts/test-native.py`의 도구 경로와 설치 환경을 먼저 확인한다. 앱 통합 검사 스크립트는 별도 테스트 데이터 디렉터리와 CDP 앱 실행을 요구하므로 평소 사용자 라이브러리를 대상으로 실행하지 않는다.
 
 ```powershell
-# 설치 파일 생성 (내부에서 worker 동기화와 check-release.py 실행):
+# 설치 파일 생성 (고정 네이티브 자원과 check-release.py 검사):
 .\scripts\dev.ps1 -Package
 # 패키징 자원 독립 재확인:
 ..\.venv\Scripts\python.exe -B scripts\check-release.py
 ```
 
-`package-offline.py` → worker 복사 → 모델 해시/CPU 런타임/라이선스 검사 → Tauri `tauri.offline.conf.json` 빌드 → NSIS EXE → `pc/Build/` 복사 및 `.exe.sha256` 생성 순서다. `npm run build`만으로 설치 EXE가 생기는 것은 아니다. 생성 원본은 `src-tauri/target/release/bundle/nsis/`다. 같은 버전의 `Build` 파일은 패키징 스크립트가 교체하므로 필요하면 실행 전에 이전 파일을 별도 이름으로 보존한다.
+`package-offline.py` → 고정 ONNX/ORT/다운로드 도구 해시·자원/라이선스 검사 → Tauri `tauri.offline.conf.json` 빌드 → NSIS EXE → `pc/Build/` 복사 및 `.exe.sha256` 생성 순서다. `npm run build`만으로 설치 EXE가 생기는 것은 아니다. 생성 원본은 `src-tauri/target/release/bundle/nsis/`다. 새 패키징은 `Build/BandMixer Mk2_<version>_x64-setup-native-<시각>.exe`로 저장해 기존 Build 설치 파일을 보존한다. Tauri 원본 경로의 이전 산출물도 필요하면 별도로 보존한다.
 
 ```powershell
 $pcVersion = (Get-Content package.json -Raw | ConvertFrom-Json).version
@@ -130,7 +132,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath $installerPath
 Get-Content -LiteralPath "$installerPath.sha256"
 ```
 
-해시와 소스/동봉 worker 일치를 확인한다. 설치본 실행·기존 라이브러리 보존·신규 MP3 생성과 재생·탐색/반복/속도·취소 정리·오프라인 설치는 실제 설치본으로 별도 확인한다. 단위 검사 통과를 설치본 청취나 음악 품질 검증으로 보고하지 않는다. 결과는 `pc/VALIDATION.md`에 남긴다.
+새 산출물의 실제 경로로 위 변수를 바꿔 해시와 동봉 실행 파일·ONNX·ORT DLL 일치를 확인한다. 일반 Python·PyTorch·.th가 NSIS 자원 목록에 없는지 검사한다. 설치본 실행·기존 라이브러리 보존·신규 MP3 생성과 재생·탐색/반복/속도·취소 정리·오프라인 설치는 실제 설치본으로 별도 확인한다. 단위 검사 통과를 설치본 청취나 음악 품질 검증으로 보고하지 않는다. 결과는 `pc/VALIDATION.md`에 남긴다.
 
 ## Android: 문서/모델 검사 → JVM/lint → APK → 실기기
 

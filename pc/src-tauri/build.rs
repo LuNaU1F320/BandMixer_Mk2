@@ -1,12 +1,5 @@
 use std::path::{Path, PathBuf};
 fn main() {
-    // The worker source is authoritative for both development and packaged builds.
-    println!("cargo:rerun-if-changed=../separation/worker.py");
-    let worker = std::fs::read("../separation/worker.py").expect("Separation worker source missing");
-    if std::fs::read("resources/runtime/worker.py").ok().as_deref() != Some(worker.as_slice()) {
-        std::fs::write("resources/runtime/worker.py", worker)
-            .expect("Failed to update the embedded separation worker");
-    }
     let vendor = Path::new("../native/vendor");
     let st = vendor.join("soundtouch/source/SoundTouch");
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
@@ -34,6 +27,23 @@ fn main() {
     let mut build = cc::Build::new();
     build.cpp(true).std("c++17").include(vendor).file("../native/playback.cpp").flag_if_supported("/utf-8").flag_if_supported("/EHsc").warnings(false);
     build.compile("playback");
+    let ort = vendor.join("onnxruntime");
+    let mut demucs = cc::Build::new();
+    demucs.cpp(true).std("c++17").opt_level(2).include(ort.join("include"))
+        .file("../native/demucs_engine.cpp").flag_if_supported("/utf-8")
+        .flag_if_supported("/EHsc").flag_if_supported("/MD");
+    demucs.compile("demucs_engine");
+    println!("cargo:rustc-link-search=native={}", ort.join("lib").canonicalize().expect("Run prepare-runtime.py to prepare ORT").display());
+    println!("cargo:rustc-link-lib=dylib=onnxruntime");
+    for name in ["onnxruntime.dll", "onnxruntime_providers_shared.dll"] {
+        let source = ort.join("lib").join(name);
+        std::fs::copy(&source, profile.join(name)).expect("Failed to stage ONNX runtime DLL");
+        std::fs::create_dir_all("resources/native").unwrap();
+        std::fs::copy(&source, Path::new("resources/native").join(name)).expect("Failed to stage ONNX resource DLL");
+    }
+    for file in ["demucs_engine.cpp", "demucs_engine.h", "demucs_dsp.h", "demucs_fft.h"] {
+        println!("cargo:rerun-if-changed=../native/{file}");
+    }
     println!("cargo:rustc-link-search=native={}", out.display());
     println!("cargo:rustc-link-lib=dylib=SoundTouch");
     println!("cargo:rerun-if-changed=../native/playback.cpp");

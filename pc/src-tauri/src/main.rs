@@ -2,6 +2,7 @@
 mod audio;
 mod jobs;
 mod library;
+mod separation;
 use jobs::{JobStatus, Jobs};
 use library::{Library, Settings};
 use serde::Serialize;
@@ -242,6 +243,7 @@ async fn pick_cover(state: State<'_, Arc<AppState>>) -> Result<View, String> {
     }).await.map_err(|e| e.to_string())?
 }
 fn main() {
+    if separation::worker_entry() { return; }
     let context = tauri::generate_context!();
     #[cfg(debug_assertions)] let context = {
         let mut context = context;

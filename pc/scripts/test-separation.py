@@ -26,7 +26,7 @@ class Counters(ctypes.Structure):
     _fields_ = [("cb", wintypes.DWORD), ("faults", wintypes.DWORD)] + [(name, ctypes.c_size_t) for name in ["peakWorkingSet", "workingSet", "peakPaged", "paged", "peakNonPaged", "nonPaged", "pagefile", "peakPagefile"]]
 
 ctypes.windll.kernel32.OpenProcess.restype = wintypes.HANDLE
-process = subprocess.Popen([str(RUNTIME / "python.exe"), "-B", "-u", str(RUNTIME / "worker.py"), "--request", str(request), "--models", str(ROOT / "src-tauri/resources/models")], stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=0x08000000)
+process = subprocess.Popen([str(ROOT / 'src-tauri/target/debug/bandmixer-mk2.exe'), '--audio-worker', str(request), str(ROOT / 'src-tauri')], stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=0x08000000)
 handle = ctypes.windll.kernel32.OpenProcess(0x0410, False, process.pid)
 ctypes.windll.psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
 peak = 0; started = time.perf_counter()

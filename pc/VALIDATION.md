@@ -111,3 +111,43 @@
 - 직접 확인하지 않은 내용:
   - 실제 설치본 실행 후 Windows UI에서의 음원 분리 및 실제 스피커/헤드폰 청취 음질.
   - 실제 YouTube 네트워크 다운로드 및 장치별 하드웨어 출력 지연.
+
+## 2026-10-24 HTDemucs FP32 ONNX 네이티브 전환 (0.3.3 미배포)
+
+- 기준 소스: `e381211` 위 미커밋 변경. 커밋·푸시하지 않았으며 모바일은 수정하지 않았습니다.
+- 기존 HTDemucs `955717e8` 가중치를 유지합니다. C++에서 STFT/역변환·정규화·7.8초 청크·overlap 0.25·shift 1을 처리하고 ONNX Runtime CPU 4스레드로 FP32 신경망을 실행합니다. Rust 작업 프로세스는 기존 Windows Job Object의 취소/종료 경계를 재사용합니다.
+- 디코딩은 기존 작업 코드의 24-bit FLAC 경계를 유지합니다. 분리·가져오기 결과는 44.1kHz 스테레오 MP3 128kbps이며 WAV 중간 파일은 만들지 않습니다. 기존 라이브러리·원본·로컬 개발 Python/.th 파일은 보존합니다.
+- 번들은 명시한 ONNX·ORT·FFmpeg·독립 yt-dlp 및 라이선스만 포함합니다. 앱의 범용 Python/PyTorch는 제외하지만 `yt-dlp.exe` 내부 Python까지 제거한 것은 아닙니다. Tauri UI·WebView2 오프라인 설치 동봉을 유지합니다.
+
+### 고정 모델과 런타임
+
+- 원본 `.th`: SHA-256 `8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4`.
+- `htdemucs_core_fp32.onnx`: 174,262,530 bytes, SHA-256 `25f3bdcb79ed9abc22b347dc65b9662ce6f8f7e266397862cfeed1716f63763d`. `export-demucs-onnx.py`를 별도 `artifacts/repro-export`에 재실행하여 동일 해시를 확인했습니다. 로그: `artifacts/export-repro.log`.
+- ONNX Runtime Windows x64 1.17.1, yt-dlp 2026.10.21. 배포 URL·DLL/헤더/실행 파일 해시는 `separation/native-dependencies.json`으로 고정합니다. Python 비교 도구의 ORT 1.30.0과 별도로 실제 네이티브 ORT 1.17.1 결과를 검사했습니다.
+
+### 직접 실행한 검사 (`pc/` 기준)
+
+- `python scripts/generate-dsp-vectors.py`, `python scripts/build-native-demucs.py`, `artifacts/test_dsp_standalone.exe`: MSVC 네이티브 빌드 및 DSP 비교 통과. STFT 최대 오차 `1.144409e-5`, 역변환 최대 오차 `5.960464e-8`, 처음/끝 2048샘플 오차 `<5e-8`, DC/Nyquist 허수 영향 0.
+- `python scripts/verify-demucs-parity.py`: 설치된 Demucs `apply_model`과 Python/ORT 전체 분리 비교. 별도 감독 재검증 보고서 `artifacts/supervisor_demucs_full_parity_validation.json`의 다중 청크 최대 오차 `1.7798e-5`, SNR `81.61dB`.
+- `python scripts/verify-native-parity.py`: 실제 C ABI와 원본 `apply_model` 비교 5종(무음 4초, 스테레오 3.5초, 경계 임펄스를 포함한 스테레오 12초, 8.5초의 shift offset 0/22050) 통과. 비무음 SNR `99.4~110.0dB`, 최대 절대 오차 `<3.94e-5`. 콜백 취소 반환 코드도 확인했습니다. 보고서: `artifacts/demucs_native_parity_validation.json`. 합성 입력 수치 비교이며 실제 음악 청취 결과가 아닙니다.
+- `python scripts/test-native-worker.py --exe src-tauri/target/release/bandmixer-mk2.exe`: 실제 릴리스 실행 파일의 분리·가져오기·무음 채우기·한글 경로·원본 보존·기존 캐시 재사용·URL 범위 거부·작업 중 강제 종료를 검사합니다. 독립 yt-dlp는 로컬 HTTP FLAC 서버로 다운로드 인자·진행률·길이를 검사합니다. 외부 YouTube 성공을 의미하지 않습니다.
+- `python scripts/test-separation.py`: debug 실행 파일로 8초 합성 입력 실제 분리, 4파트 각각 352,800프레임·129,192 bytes·44.1kHz 스테레오 MP3 생성 통과. 9.839초, 작업 프로세스 피크 2525.55MiB. 이 측정은 마지막 디코딩 FLAC 경계 복원 전 결과이며 최종본 성능 측정으로 사용하지 않습니다. 기본 ORT arena의 약 4983MiB 피크를 줄였지만, 이전 Python 측정 1793.45MiB보다 높아 메모리 절감으로 보고하지 않습니다. 긴 실제 곡의 피크 메모리·임시 디스크는 미측정입니다.
+- `.\scripts\dev.ps1 -Check`: Rust 7개 검사 통과. 처음 시스템 TEMP 접근 거부가 있었으며 TEMP/TMP를 `pc/artifacts/test-temp`로 지정해 통과했습니다.
+- `python -B -m unittest discover -s tests -p test_worker.py`: 기존 참고 Python worker 회귀 8개 통과. 배포 네이티브 검증과 구분합니다.
+- `python scripts/test-native.py`: 기존 WAV·FLAC·MP3 재생의 1.00/0.75/0.50 배속, 동기화·뮤트·반복 및 버퍼/카운트다운 검사 통과. 기존 C++ 변환 경고는 남습니다.
+- `npm.cmd run build`: 패치 노트·TypeScript·Vite 검사 통과. `python scripts/check-release.py`: 고정 해시·자원 allowlist·실행 도구 버전·라이선스·WebView2 offline 설정 통과.
+- `.\scripts\dev.ps1 -Package`: 최적화 Rust 빌드와 NSIS 패키징. 최초 샌드박스 실행은 NSIS 도구 다운로드 DNS 실패 후, 허용된 네트워크 환경에서 성공했습니다. 로컬 HTTP 검사도 샌드박스 소켓 접근 거부 후 허용 환경에서 실행했습니다.
+
+### 검증 한계와 사용자 확인
+
+- 실제 사용자 PC에 설치하거나 라이브러리 설정·사용자 AppData를 변경하지 않았습니다. 설치 UI·앱 UI에서의 취소/종료·실제 음악 분리 청취·외부 YouTube 다운로드·장치 출력 지연은 미검증입니다.
+- 설치 후 기존 라이브러리 표시, 실제 곡의 분리/4파트 청취/재생, 다운로드와 취소를 확인해야 합니다. 수치 비교 통과만으로 체감 음질이 동일하다고 확정하지 않습니다.
+- 기존 `Build/BandMixer Mk2_0.3.3_x64-setup.exe` (655,737,881 bytes, SHA-256 `5533ac552e463418522eb024554fee3a066c1fb35645539b259e0a9141a4f470`)는 보존합니다. 네이티브 중간 산출물 `*-native-20261024-011335.exe`는 최종 입력 디코딩 수정 전 파일이며 전달 대상에서 제외합니다. 최종 산출물은 아래 추가 기록을 따릅니다.
+
+### 최종 전달 산출물
+
+- `Build/BandMixer Mk2_0.3.3_x64-setup-native-20261024-012017.exe`: **430,128,955 bytes (410.20MiB)**. 기존 625.36MiB 대비 **34.41% 감소**. 동일하게 WebView2 offline installer를 동봉한 조건입니다.
+- SHA-256: `0169517094593020b303ef3677eb3b4e207cf5cf1cdb85ce4d3335b8dc8b1427`. `.exe.sha256`과 일치하고 기존 설치 파일 해시도 유지됨을 확인했습니다. 기록: `artifacts/native-installer-validation.json`.
+- 마지막 24-bit FLAC 디코딩 경계 수정 후 `dev.ps1 -Package`를 다시 실행해 성공했습니다. 이 최종 release 실행 파일로 위 `test-native-worker.py --exe ...release...` 전체 회귀도 재통과했습니다.
+- 실제 생성된 `src-tauri/target/release/nsis/x64/installer.nsi`의 `File` 목록에서 Python 실행 파일·site-packages·`.th`·`worker.py` 제외, ONNX/ORT/FFmpeg/yt-dlp 포함 및 WebView2 offline installer 경로를 확인했습니다. 파일 목록 기록: `artifacts/native-installer-file-list.txt`. 설치 파일 실행/설치 검증은 아닙니다.
+- 변경/추가 Python 스크립트 10개 구문 검사 및 소스 diff 공백 검사 통과. 신규 파일까지 스테이징한 검사에서는 원문 그대로 보존한 `yt-dlp-THIRD-PARTY.txt`의 후행 공백이 보고되어 이 외부 라이선스 파일만 제외해 확인했습니다. 마지막 패키징 뒤 변경한 문서는 동작 소스에 영향을 주지 않습니다.
