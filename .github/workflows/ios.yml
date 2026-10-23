@@ -52,7 +52,6 @@ jobs:
       - name: Bridge and compiled native DSP regression checks
         run: |
           node ios/scripts/test_bridge.cjs
-          node ios/scripts/test_presentation.cjs
           node android/tools/test-web.cjs
           mkdir -p ios/build/native-tests
           clang++ -std=c++17 -O2 -ffp-contract=off -I ios/Native ios/Tests/native_tests.cpp ios/Native/PlaybackRing.cpp -o ios/build/native-tests/native-tests

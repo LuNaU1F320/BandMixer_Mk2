@@ -74,3 +74,5 @@ for (const width of [0, -1, NaN, Infinity]) assert.equal(window.__bandmixerSyncV
 assert.equal(JSON.parse(window.AndroidBridge.getLibraryView()).selectedId, null, 'viewport repair preserves bridge state');
 console.log('PASS iOS viewport mismatch recovery / healthy no-op / retry / split view / invalid bounds');
 console.log('PASS iOS bridge startup/cache/commands/callback allowlist');
+// Keep the existing CI entry point responsible for the iOS-only presentation checks.
+require('./test_presentation.cjs');

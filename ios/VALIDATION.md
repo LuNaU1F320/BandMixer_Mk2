@@ -253,7 +253,8 @@ Windows 샌드박스에서는 Git Bash의 프로세스 시작과 CMake/MSVC 디�
 ## 0.1.12 (13) 통합 소스·파이프라인 인계 — 2026-10-23
 
 - 사용자 요청으로 앞선 메모리/캐시 변경에 별도 태스크의 iOS 화면 변경을 통합했다. 보조 설명/정상 subtitle 숨김, 컨트롤 길게 누르기 기본 선택·콜아웃 억제, URL/곡명 텍스트 선택·붙여넣기 보존이다. iOS 전용 Layout.css/Presentation.js와 준비·프리뷰 연결, 독립 JS 검사를 포함한다. Android 공유 웹은 수정하지 않았다.
-- `ios/project.yml`을0.1.12/13으로 올리고 해당 패치 노트를 작성했다. Actions에 `test_presentation.cjs`를 추가했으나 이번 요청은 커밋·푸시까지만이다. 통합본의 새 Actions·Archive·IPA 포장은 실행하지 않았고 0.1.11 파일을 통합본으로 보고하지 않는다.
+- `ios/project.yml`을0.1.12/13으로 올리고 해당 패치 노트를 작성했다. 기존 Actions가 실행하는 `test_bridge.cjs`에서 `test_presentation.cjs`도 호출하도록 연결했다. 이번 요청은 커밋·푸시까지만이다. 통합본의 새 Actions·Archive·IPA 포장은 실행하지 않았고 0.1.11 파일을 통합본으로 보고하지 않는다.
 - `node ios/scripts/test_presentation.cjs`, `node ios/scripts/test_bridge.cjs`, `node android/tools/test-web.cjs`, `node --check`(Presentation.js·preview.js·test_presentation.cjs), `.venv/Scripts/python.exe -B ios/scripts/prepare.py`, `git diff --check` 통과. 준비된 리소스의 표시 JS/CSS/노트 복사와 HTML 연결·버전 항목을 확인한다. 공유 웹 검사는 Android APK 빌드가 아니다.
 - 루트 `AGENTS.md`/README에서 `BUILD_PIPELINES.md`로 연결한다. PC 런타임 동기화→검사→NSIS, Android 검사→APK→실기기, iOS 소스 SHA→macOS 검사→Archive→IPA→동봉 리소스/해시 검증 및 인계 양식을 기록했다. PC/Android의 별도 미완료 소스·패치 노트 검사 변경은 이번 커밋에서 제외한다. 문서의 조건부 검사는 대상 리비전에 해당 스크립트/태스크가 있는지 확인한다.
 - 다음 담당자는 푸시된 통합 커밋을 확인하고 `BUILD_PIPELINES.md`의 iOS 기본 옵션(build_only=false/upload_testflight=false/youtube_smoke=false)으로 시작한다. 실제 화면·길게 누르기·붙여넣기·드래그·회전, Air3 메모리·반복 분리·취소 공간 회수는 미검증이다. PC/Android 빌드는 이번 작업에서 수행하지 않는다.
+- 첫 push는 GitHub OAuth 인증의 workflow scope 부족으로 거절됐다. 워크플로 YAML은 원래 내용으로 유지하고 기존 브리지 검사 진입점에서 새 검사를 호출하는 방식으로 보완했다. `node ios/scripts/test_bridge.cjs`에서 브리지·화면 검사 모두 통과한 뒤 다시 push한다.

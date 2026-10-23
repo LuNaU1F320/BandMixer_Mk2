@@ -40,6 +40,8 @@ git diff --check
 
 `prepare.py`는 모델 크기/SHA와 패치 노트를 검사하고 공유 웹에 iOS 전용 CSS·표시 JS를 연결해 `ios/build/resources`에 준비한다. macOS에서는 Foundation 대기열 CLI 검사도 컴파일/실행한다. Windows의 준비 성공은 Swift 컴파일이나 Apple AAC·실기기 검사 성공이 아니다.
 
+기존 Actions의 `test_bridge.cjs` 진입점은 `test_presentation.cjs`도 호출한다. 화면 검사만 독립 실행할 수도 있다. 워크플로 YAML을 수정할 경우 GitHub 인증에 workflow 쓰기 권한이 필요할 수 있으며, 권한 때문에 push가 거절되면 소스가 원격에 반영됐다고 보고하지 않는다.
+
 ### 원격 검사와 기기용 Archive
 
 워크플로 원본은 [`.github/workflows/ios.yml`](.github/workflows/ios.yml)이다. 승인받은 소스만 푸시한 뒤 실행한다. 아래 예시는 테스트를 포함하고 TestFlight 업로드와 유튜브 실네트워크 검사를 생략한다.
