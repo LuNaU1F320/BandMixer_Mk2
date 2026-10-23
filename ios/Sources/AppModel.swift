@@ -24,6 +24,14 @@ final class AppModel {
             guard let self else { return }
             self.sendLibrary()
         }
+        jobs.onPreparingSeparation = { [weak self] in
+            guard let self else { return }
+            if BandMixerUsesMemoryProtection(ProcessInfo.processInfo.physicalMemory) {
+                await self.player.prepareForSeparation()
+                self.loadedID = nil
+            } else { self.player.pause() }
+            self.sendPlayback()
+        }
         jobs.registerBackgroundTask()
         let poll = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.sendPlayback() }
@@ -52,10 +60,15 @@ final class AppModel {
     }
     func pageReady() {
         sendLibrary()
+        if BandMixerUsesMemoryProtection(ProcessInfo.processInfo.physicalMemory),
+           jobs.status.active || ["cancelled", "error"].contains(jobs.status.stage) { return }
         if let id = library.snapshot.selectedId, loadedID != id { Task { @MainActor in await load(id) } }
     }
     private func load(_ id: String) async {
         do {
+            guard !jobs.status.active || !BandMixerUsesMemoryProtection(ProcessInfo.processInfo.physicalMemory) else {
+                throw AppFailure("음원 분리가 끝난 뒤 곡을 불러와 주세요.")
+            }
             guard let track = library.snapshot.tracks.first(where: { $0.id == id }) else { throw AppFailure("곡을 찾을 수 없습니다.") }
             try library.select(id); loadedID = id
             let files = try track.stems.map { try library.resolve($0) }
@@ -93,7 +106,12 @@ final class AppModel {
                 let wasActive = jobs.status.active
                 try jobs.enqueueYouTube(string(0))
                 if !wasActive && jobs.status.active { player.pause() }
-            case "removeQueuedYouTube": jobs.removeQueuedYouTube(try string(0))
+            case "removeQueuedYouTube":
+                let id = try string(0)
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    do { try await self.jobs.removeQueuedYouTube(id) } catch { self.showError(error) }
+                }
             case "retryQueuedYouTube":
                 try jobs.retryQueuedYouTube(string(0))
                 if jobs.status.active { player.pause() }
@@ -103,7 +121,18 @@ final class AppModel {
             case "cancelSeparation": jobs.cancel()
             case "selectTrack":
                 let id = try string(0); Task { @MainActor in await load(id) }
-            case "play": try player.play()
+            case "play":
+                guard !jobs.status.active || !BandMixerUsesMemoryProtection(ProcessInfo.processInfo.physicalMemory) else {
+                    throw AppFailure("음원 분리가 끝난 뒤 재생해 주세요.")
+                }
+                if loadedID == nil, let id = library.snapshot.selectedId {
+                    Task { @MainActor [weak self] in
+                        guard let self else { return }
+                        await self.load(id)
+                        guard !self.jobs.status.active || !BandMixerUsesMemoryProtection(ProcessInfo.processInfo.physicalMemory) else { return }
+                        do { try self.player.play() } catch { self.showError(error) }
+                    }
+                } else { try player.play() }
             case "pause": player.pause()
             case "seek": try player.seek(number(0))
             case "setLoopRange":

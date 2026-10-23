@@ -6,7 +6,27 @@ struct YouTubeSourceCache: Sendable {
     private struct Record: Codable { let videoID: String; let title: String; let bytes: Int }
     private func cacheDirectory(for videoID: String) throws -> URL {
         guard videoID.range(of: "^[A-Za-z0-9_-]{11}$", options: .regularExpression) != nil else { throw AppFailure("유튜브 ID가 올바르지 않습니다.") }
-        return root.appendingPathComponent(videoID, isDirectory: true)
+        let base = root.resolvingSymlinksInPath().standardizedFileURL
+        let directory = root.appendingPathComponent(videoID, isDirectory: true)
+        guard directory.resolvingSymlinksInPath().standardizedFileURL.path.hasPrefix(base.path + "/") else {
+            throw AppFailure("다운로드 캐시 경로가 올바르지 않습니다.")
+        }
+        return directory
+    }
+    func videoIDs() throws -> Set<String> {
+        guard FileManager.default.fileExists(atPath: root.path) else { return [] }
+        let items = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isSymbolicLinkKey])
+        var ids = Set<String>()
+        for item in items {
+            guard item.lastPathComponent.range(of: "^[A-Za-z0-9_-]{11}$", options: .regularExpression) != nil,
+                  try item.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else { continue }
+            ids.insert(item.lastPathComponent)
+        }
+        return ids
+    }
+    func existingTransferDirectory(_ videoID: String) throws -> URL? {
+        let directory = try cacheDirectory(for: videoID)
+        return FileManager.default.fileExists(atPath: directory.appendingPathComponent("transfer.json").path) ? directory : nil
     }
     func contains(_ videoID: String) -> Bool {
         guard let directory = try? cacheDirectory(for: videoID),

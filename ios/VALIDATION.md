@@ -232,3 +232,12 @@ Windows 샌드박스에서는 Git Bash의 프로세스 시작과 CMake/MSVC 디�
 - `ARCHIVE SUCCEEDED`; build_only=false/upload_testflight=false/youtube_smoke=false. Archive 다운로드 후 `.venv/Scripts/python.exe -B ios/scripts/package-unsigned.py ios/build/github-39911887843/build/BandMixer-unsigned.xcarchive ios/build/free-device-test/BandMixer-0.1.11-test-unsigned.ipa` 성공. IPA51381770 bytes, SHA-256 `8b2e22c58d4216fa14b2a9db5a474ce80851a662f3da6233b6fb5a34be1a902f`.
 - ZIP CRC·모델 SHA·Mach-O0755·버전0.1.11/12·최소iOS18.0·iPhoneOS·family[1,2] 확인. 동봉 노트와 ZIP의 노트는 바이트 동일, 로컬 소스 패치 노트와는 줄바꿈 정규화 후 동일하다. 최초 원시 바이트 비교는 Windows CRLF/원격 LF 차이로 실패했고 텍스트 정규화 후 확인했다. 이전0.1.10 IPA의 모델 JSON/ONNX와 바이트 동일, IPA+8677 bytes. 이전 IPA 보존.
 - 실기기 청취·새 곡 분리 후 용량·네 파트 동기화/탐색/반복·백그라운드·기존 곡의 실제 기기 재생은 별도 사용자 확인 대상이다. 같은 계정으로 iLoader 재서명/덮어 설치한다. TestFlight/스토어 배포는 하지 않았다.
+
+## 저메모리 기기 보호와 명시 취소 캐시 정리 — 2026-10-23
+
+- 기존 저메모리 보호 대상(물리 RAM 4GiB 이하)은 분리 전 재생 준비를 취소하고 종료까지 기다린다. 재생 엔진·피더·재생 PCM 캐시를 정리하고 분리 중 새 재생/곡 디코딩을 막는다. 취소·오류 직후 자동 재생 준비도 억제하며 사용자가 재생하면 다시 준비한다.
+- 모델 해시, PCM 디코딩/체크포인트 해시, AAC 인코딩은 작은 블록마다 autoreleasepool을 비운다. YouTube 추출 객체는 전송 전 별도 함수 범위에서 해제한다. 모델·고정 추론 입력·네 파트·AAC 비트레이트·원래 프레임 검증은 유지한다. 메모리 경고는 계속 작업을 중단하며 재시도 자료를 보존한다.
+- 사용자 취소는 현재 곡만 중단하고 남은 곡을 대기로 유지한다. 실제 작업과 URLSession 전송 종료 후 해당 작업의 `.pending`, 소유자 ID가 일치하는 `.resume`, 다른 대기 곡이 참조하지 않는 `.downloads`를 삭제한다. 삭제 실패는 보고한다. 대기열에서 작업을 제거할 때도 같은 정리를 적용한다.
+- 전송 ID와 삭제 상태를 검사하고 기존 transfer.json이 있는 경로만 콜백에서 사용한다. 취소 뒤 늦은 완료/이어하기 콜백으로 디렉터리를 재생성하지 않는다. 참조 없는 다운로드 잔여물도 다음 작업 시작/명시 삭제 시 정리한다. 기존 소유자 없는 체크포인트는 같은 음원 재시도 시 인계한다. 완료 곡과 원본 사용자 파일은 정리 대상이 아니다.
+- `WorkCacheTests.swift`에 소유권/기존 체크포인트, 경로 경계, 늦은 콜백, 참조 보존, 대기열 삭제, 취소 종료 순서, 메모리 중단/명시 취소 우선순위, 현재 곡만 취소, 재생 준비 종료, AAC 세부 진단 검사를 추가했다. macOS XCTest 실행 전이며 실기기 안정성의 증거로 간주하지 않는다.
+- Windows의 `node ios/scripts/test_bridge.cjs`, `git diff --check` 통과. Swift/Xcode는 로컬에 없어 macOS 검사로 확인한다. 별도 PC/Android/UI 작업의 로컬 변경은 이번 커밋에서 제외한다. Android 빌드는 하지 않는다.

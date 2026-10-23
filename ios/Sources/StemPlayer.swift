@@ -81,6 +81,7 @@ final class StemPlayer {
     private var pcmFiles: [URL] = []
     private var cache: URL?
     private var preparation: JobCancellation?
+    private var preparationTask: Task<([URL], Int64), Error>?
     private var generation = UUID()
     private var total: Int64 = 0
     private var range: Range<Int64>?
@@ -113,6 +114,7 @@ final class StemPlayer {
     }
     func stop() {
         generation = UUID(); preparation?.cancel(); preparation = nil
+        preparationTask?.cancel(); preparationTask = nil
         engine.stop(); feeder?.stop(); feeder = nil
         timePitch.auAudioUnit.reset()
         pcmFiles = []; total = 0; range = nil; endObserved = nil
@@ -120,13 +122,18 @@ final class StemPlayer {
         if let cache { try? FileManager.default.removeItem(at: cache) }; cache = nil
         state = PlaybackState()
     }
+    func prepareForSeparation() async {
+        let pending = preparationTask
+        stop()
+        _ = try? await pending?.value
+    }
     func load(_ files: [URL], settings: TrackSettings, master: Float, sourceFrames: Int64? = nil) async {
         stop()
         let version = generation
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("playback-\(UUID().uuidString)")
         do {
             let token = try JobCancellation(); preparation = token
-            let result = try await Task.detached(priority: .userInitiated) { () throws -> ([URL], Int64) in
+            let pending = Task.detached(priority: .userInitiated) { () throws -> ([URL], Int64) in
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                 do {
                     guard files.count == 4 else { throw AppFailure("네 파트가 필요합니다.") }
@@ -140,13 +147,15 @@ final class StemPlayer {
                     }
                     try token.check(); return (outputs, length!)
                 } catch { try? FileManager.default.removeItem(at: directory); throw error }
-            }.value
+            }
+            preparationTask = pending
+            let result = try await pending.value
             guard version == generation else { try? FileManager.default.removeItem(at: directory); return }
-            pcmFiles = result.0; total = result.1; cache = directory; preparation = nil
+            pcmFiles = result.0; total = result.1; cache = directory; preparation = nil; preparationTask = nil
             state.duration = Double(total) / 44100; state.ready = true
             try rebuild(at: 0); apply(settings, master: master)
         } catch {
-            if version == generation { state.error = error.localizedDescription; state.ready = false; preparation = nil }
+            if version == generation { state.error = error.localizedDescription; state.ready = false; preparation = nil; preparationTask = nil }
         }
     }
     private func rebuild(at frame: Int64) throws {

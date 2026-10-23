@@ -41,8 +41,11 @@ enum AudioFiles {
         let file = try FileHandle(forReadingFrom: model); defer { try? file.close() }
         var hash = SHA256(); var bytes = 0
         while bytes < contract.bytes {
-            guard let data = try file.read(upToCount: min(65536, contract.bytes - bytes)), !data.isEmpty else { break }
-            bytes += data.count; hash.update(data: data)
+            let read = try autoreleasepool { () throws -> Int in
+                let data = try file.read(upToCount: min(65536, contract.bytes - bytes)) ?? Data()
+                hash.update(data: data); return data.count
+            }
+            if read == 0 { break }; bytes += read
         }
         guard bytes == contract.bytes, hash.finalize().map({ String(format: "%02x", $0) }).joined() == contract.sha256 else {
             throw AppFailure("모델 크기 또는 해시가 다릅니다.")
@@ -71,24 +74,28 @@ enum AudioFiles {
         var ended = false
         while true {
             try token.check()
-            var readError: Error?
-            var conversionError: NSError?
-            let status = converter.convert(to: output, error: &conversionError) { count, state in
-                if ended || file.framePosition >= sourceFrames { state.pointee = .endOfStream; return nil }
-                do {
-                    try token.check()
-                    let framesToRead = AVAudioFrameCount(min(Int64(min(count, input.frameCapacity)), sourceFrames - file.framePosition))
-                    try file.read(into: input, frameCount: framesToRead)
-                    if input.frameLength == 0 { ended = true; state.pointee = .endOfStream; return nil }
-                    state.pointee = .haveData; return input
-                } catch { readError = AppFailure("오디오 읽기 (\(file.framePosition)/\(sourceFrames)): \(String(reflecting: error))"); state.pointee = .endOfStream; ended = true; return nil }
+            let finished = try autoreleasepool { () throws -> Bool in
+                var readError: Error?
+                var conversionError: NSError?
+                let status = converter.convert(to: output, error: &conversionError) { count, state in
+                    if ended || file.framePosition >= sourceFrames { state.pointee = .endOfStream; return nil }
+                    do {
+                        try token.check()
+                        let framesToRead = AVAudioFrameCount(min(Int64(min(count, input.frameCapacity)), sourceFrames - file.framePosition))
+                        try file.read(into: input, frameCount: framesToRead)
+                        if input.frameLength == 0 { ended = true; state.pointee = .endOfStream; return nil }
+                        state.pointee = .haveData; return input
+                    } catch { readError = AppFailure("오디오 읽기 (\(file.framePosition)/\(sourceFrames)): \(String(reflecting: error))"); state.pointee = .endOfStream; ended = true; return nil }
+                }
+                if let readError { throw readError }
+                if let conversionError { throw conversionError }
+                let buffer = output.audioBufferList.pointee.mBuffers
+                if output.frameLength > 0, let data = buffer.mData { try writer.write(contentsOf: Data(bytes: data, count: Int(output.frameLength) * 4)) }
+                if status == .endOfStream { return true }
+                if status == .error { throw AppFailure("오디오 변환에 실패했습니다.") }
+                return false
             }
-            if let readError { throw readError }
-            if let conversionError { throw conversionError }
-            let buffer = output.audioBufferList.pointee.mBuffers
-            if output.frameLength > 0, let data = buffer.mData { try writer.write(contentsOf: Data(bytes: data, count: Int(output.frameLength) * 4)) }
-            if status == .endOfStream { break }
-            if status == .error { throw AppFailure("오디오 변환에 실패했습니다.") }
+            if finished { break }
         }
         try writer.synchronize()
         let count = try frames(target)
@@ -118,13 +125,15 @@ enum AudioFiles {
             while written < count {
                 try token.check()
                 let length = Int(min(8192, count - written))
-                let data = try reader.read(upToCount: length * 4) ?? Data()
-                guard data.count == length * 4, let destination = buffer.audioBufferList.pointee.mBuffers.mData else {
-                    throw AppFailure("AAC 저장 중 PCM을 읽지 못했습니다.")
+                try autoreleasepool {
+                    let data = try reader.read(upToCount: length * 4) ?? Data()
+                    guard data.count == length * 4, let destination = buffer.audioBufferList.pointee.mBuffers.mData else {
+                        throw AppFailure("AAC 저장 중 PCM을 읽지 못했습니다.")
+                    }
+                    buffer.frameLength = AVAudioFrameCount(length)
+                    data.copyBytes(to: destination.assumingMemoryBound(to: UInt8.self), count: data.count)
+                    try writer!.write(from: buffer)
                 }
-                buffer.frameLength = AVAudioFrameCount(length)
-                data.copyBytes(to: destination.assumingMemoryBound(to: UInt8.self), count: data.count)
-                try writer!.write(from: buffer)
                 written += Int64(length)
                 let now = Date()
                 if written == count || now.timeIntervalSince(lastReport) >= 0.5 {

@@ -2,6 +2,24 @@ import Foundation
 import YouTubeKit
 
 enum YouTubeDownload {
+    private struct ResolvedAudio {
+        let url: URL
+        let title: String
+        let thumbnail: URL?
+    }
+    private static func resolveAudio(_ id: String, token: JobCancellation) async throws -> ResolvedAudio {
+        // Release extraction pages and stream lists before the transfer and PCM work start.
+        let video = YouTube(videoID: id, methods: [.local])
+        let streams = try await video.streams
+        guard let stream = streams.filterAudioOnly().filter({ $0.fileExtension == .m4a }).highestAudioBitrateStream() else {
+            throw AppFailure("iOS에서 읽을 수 있는 M4A 오디오 스트림이 없습니다.")
+        }
+        try token.check()
+        let metadata = try? await video.metadata
+        try token.check()
+        return ResolvedAudio(url: stream.url, title: metadata?.title.isEmpty == false ? metadata!.title : "YouTube \(id)",
+                             thumbnail: metadata?.thumbnail?.url)
+    }
     static func videoID(_ text: String) throws -> String {
         guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
               ["https", "http"].contains(url.scheme?.lowercased() ?? ""), let host = url.host?.lowercased() else { throw AppFailure("유튜브 URL을 확인해 주세요.") }
@@ -48,22 +66,16 @@ enum YouTubeDownload {
             do {
                 progress("youtube", "유튜브 음원 확인 중", nil)
                 // Explicit local-only: no remote fallback, proxy, or third-party extraction server.
-                let video = YouTube(videoID: id, methods: [.local])
-                let streams = try await video.streams
-                guard let stream = streams.filterAudioOnly().filter({ $0.fileExtension == .m4a }).highestAudioBitrateStream() else {
-                    throw AppFailure("iOS에서 읽을 수 있는 M4A 오디오 스트림이 없습니다.")
-                }
-                try token.check()
-                let metadata = try? await video.metadata
-                let title = metadata?.title.isEmpty == false ? metadata!.title : "YouTube \(id)"
+                let resolved = try await resolveAudio(id, token: token)
+                let title = resolved.title
                 progress("downloading", "유튜브 음원을 다운로드합니다.", 0)
-                try await downloadsOwner.download(id: id, url: stream.url, title: title, token: token, progress: progress)
+                try await downloadsOwner.download(id: id, url: resolved.url, title: title, token: token, progress: progress)
                 audioDownloaded = true
                 guard let restored = try cache.restore(id, to: directory) else { throw AppFailure("다운로드한 음원을 확인하지 못했습니다.") }
                 let destination = restored.0
                 try token.check()
                 try await prepareArtwork(id, title: title, audio: destination, directory: directory, cache: cache, token: token,
-                                         thumbnail: metadata?.thumbnail?.url, progress: progress)
+                                         thumbnail: resolved.thumbnail, progress: progress)
                 try token.check()
                 return (destination, title)
             } catch {

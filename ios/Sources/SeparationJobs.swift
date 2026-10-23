@@ -26,6 +26,7 @@ private let nativeProgress: @convention(c) (UnsafeMutableRawPointer?, Double, Un
 enum SeparationWorker {
     static func run(source: SeparationSource, staging: URL, token: JobCancellation, downloadCache: YouTubeSourceCache? = nil,
                     resumeRoot: URL? = nil, downloads: BackgroundAudioDownloads? = nil,
+                    jobID: String? = nil,
                     report: @escaping @Sendable (String, String, Double?) -> Void) async throws -> (String, Int64, URL) {
         let started = Date()
         let downloadStarted = Date()
@@ -54,14 +55,16 @@ enum SeparationWorker {
         let decodeMs = Date().timeIntervalSince(decodeStarted) * 1000
         let resume = SeparationResumeCache(root: resumeRoot ?? staging.appendingPathComponent("resume"))
         let metadata = Bundle.main.resourceURL!.appendingPathComponent("models/model.json")
-        let checkpoint = try resume.prepare(decoded: decoded, modelMetadata: metadata, token: token)
+        let checkpoint = try resume.prepare(decoded: decoded, modelMetadata: metadata, token: token, jobID: jobID)
         let progress = NativeProgressContext(token: token, report: report)
         report("separating", "음원 분리 중", 0.1)
         try token.check()
-        try withExtendedLifetime(progress) {
-            try AudioFiles.native { error, capacity in
-                BandMixerSeparatePcm(model.path, decoded.path, staging.path, checkpoint.path, ProcessInfo.processInfo.physicalMemory, token.handle, nativeProgress,
-                    Unmanaged.passUnretained(progress).toOpaque(), error, capacity)
+        try autoreleasepool {
+            try withExtendedLifetime(progress) {
+                try AudioFiles.native { error, capacity in
+                    BandMixerSeparatePcm(model.path, decoded.path, staging.path, checkpoint.path, ProcessInfo.processInfo.physicalMemory, token.handle, nativeProgress,
+                        Unmanaged.passUnretained(progress).toOpaque(), error, capacity)
+                }
             }
         }
         try token.check()
@@ -69,15 +72,20 @@ enum SeparationWorker {
         let verification = staging.appendingPathComponent("verify.pcm")
         defer { try? FileManager.default.removeItem(at: verification) }
         for (index, stem) in ["vocals", "drums", "bass", "other"].enumerated() {
-            let sourcePcm = checkpoint.appendingPathComponent("\(index).pcm")
-            guard try AudioFiles.frames(sourcePcm) == frames else { throw AppFailure("분리 PCM 길이가 다릅니다.") }
-            let target = staging.appendingPathComponent("\(stem).m4a")
-            try AudioFiles.encodeAac(sourcePcm, to: target, token: token) { fraction in
-                report("writing", "음원 저장 중", 0.8 + (Double(index) + fraction * 0.9) * 0.05)
+            try token.check()
+            report("writing", "\(stem) 압축 저장을 준비합니다.", 0.8 + Double(index) * 0.05)
+            try autoreleasepool {
+                let sourcePcm = checkpoint.appendingPathComponent("\(index).pcm")
+                guard try AudioFiles.frames(sourcePcm) == frames else { throw AppFailure("분리 PCM 길이가 다릅니다.") }
+                let target = staging.appendingPathComponent("\(stem).m4a")
+                try AudioFiles.encodeAac(sourcePcm, to: target, token: token) { fraction in
+                    report("writing", "음원 저장 중", 0.8 + (Double(index) + fraction * 0.9) * 0.05)
+                }
+                report("writing", "\(stem) 저장 결과를 확인합니다.", 0.8 + (Double(index) + 0.9) * 0.05)
+                _ = try AudioFiles.decode(target, to: verification, token: token, expectedFrames: frames)
+                try FileManager.default.removeItem(at: verification)
+                report("writing", "음원 저장 중", 0.8 + Double(index + 1) * 0.05)
             }
-            _ = try AudioFiles.decode(target, to: verification, token: token, expectedFrames: frames)
-            try FileManager.default.removeItem(at: verification)
-            report("writing", "음원 저장 중", 0.8 + Double(index + 1) * 0.05)
         }
         try FileManager.default.removeItem(at: decoded)
         try FileManager.default.removeItem(at: input)
@@ -109,6 +117,7 @@ final class SeparationJobs {
     private var backgroundRequested = false
     private var backgroundRegistered = false
     private var stopReason: String?
+    private var discardCancelledWork = false
     private var previousIdleSetting = false
     private var cleanupTask: UIBackgroundTaskIdentifier = .invalid
     private var statusValue = JobStatus()
@@ -126,6 +135,7 @@ final class SeparationJobs {
     }
     var onChange: (() -> Void)?
     var onRegistered: ((String) -> Void)?
+    var onPreparingSeparation: (@MainActor () async -> Void)?
     private var taskIdentifier: String { (Bundle.main.bundleIdentifier ?? "app.bandmixer.mk2") + ".separation" }
 
     init(library: LibraryStore) {
@@ -165,15 +175,15 @@ final class SeparationJobs {
         onChange?()
         if !statusValue.active { startQueuedYouTube() }
     }
-    func removeQueuedYouTube(_ id: String) {
-        if let item = youtubeQueue.items.first(where: { $0.id == id && [.failed, .cancelled].contains($0.state) }),
-           let videoID = try? YouTubeDownload.videoID(item.url) {
-            let running = youtubeQueue.items.first(where: { $0.state == .running }).flatMap { try? YouTubeDownload.videoID($0.url) }
-            if running != videoID { backgroundDownloads.discard(videoID) }
-        }
+    private func retainedVideoIDs(excluding jobID: String? = nil) -> Set<String> {
+        Set(youtubeQueue.items.filter { $0.id != jobID && $0.state != .complete }.compactMap { try? YouTubeDownload.videoID($0.url) })
+    }
+    func removeQueuedYouTube(_ id: String) async throws {
+        guard let item = youtubeQueue.items.first(where: { $0.id == id && $0.state != .running && $0.state != .complete }) else { return }
         youtubeQueue.remove(id); batchFailures.remove(id); persistQueue(); updateQueueProgress()
+        defer { onChange?() }
+        try await removeCancelledCaches(jobID: id, source: .youtube(item.url))
         if !statusValue.active && youtubeQueue.items.allSatisfy({ $0.state == .complete }) { statusValue = JobStatus() }
-        onChange?()
     }
     func retryQueuedYouTube(_ id: String) throws {
         guard UIApplication.shared.applicationState == .active, stopReason == nil || !statusValue.active else { throw AppFailure("앱을 연 상태에서 다시 시도해 주세요.") }
@@ -217,7 +227,7 @@ final class SeparationJobs {
         guard queueItemID != nil || youtubeQueue.waitingCount == 0 else { throw AppFailure("유튜브 대기열을 먼저 처리하거나 비워 주세요.") }
         let token = try JobCancellation()
         self.token = token; self.source = source; id = queueItemID ?? UUID().uuidString
-        stopReason = nil; backgroundRequested = false
+        stopReason = nil; discardCancelledWork = false; backgroundRequested = false
         batchFailures.removeAll()
         previousIdleSetting = UIApplication.shared.isIdleTimerDisabled
         UIApplication.shared.isIdleTimerDisabled = true
@@ -278,15 +288,20 @@ final class SeparationJobs {
         let downloadCache = YouTubeSourceCache(root: library.downloads)
         let resumeRoot = library.root.appendingPathComponent(".resume", isDirectory: true)
         let downloads = backgroundDownloads
-        let operation = Task.detached(priority: .userInitiated) {
-            try await SeparationWorker.run(source: source, staging: staging, token: token, downloadCache: downloadCache, resumeRoot: resumeRoot, downloads: downloads, report: report)
-        }
-        self.operation = operation
         worker = Task { [weak self] in
             do {
+                guard let self else { return }
+                await self.onPreparingSeparation?()
+                try token.check()
+                try await downloads.prune(keeping: self.retainedVideoIDs())
+                try token.check()
+                let operation = Task.detached(priority: .userInitiated) {
+                    try await SeparationWorker.run(source: source, staging: staging, token: token, downloadCache: downloadCache, resumeRoot: resumeRoot, downloads: downloads, jobID: id, report: report)
+                }
+                self.operation = operation
                 let result = try await operation.value
                 try token.check()
-                guard let self, self.id == id else { return }
+                guard self.id == id else { return }
                 let timingData = try Data(contentsOf: staging.appendingPathComponent("performance.json"))
                 let timings = try JSONSerialization.jsonObject(with: timingData) as? [String: Any] ?? [:]
                 let detail = String(format: "4파트 AAC 저장 완료 · 다운로드 %.1f초 · 분리 %.1f초 · 전체 %.1f초",
@@ -297,8 +312,14 @@ final class SeparationJobs {
                 self.finish(id: id, success: true, detail: detail, title: result.0)
                 self.onRegistered?(id)
             } catch {
-                try? FileManager.default.removeItem(at: staging)
-                self?.finish(id: id, success: false, detail: self?.stopReason ?? JobFailureMessage.text(error), diagnosticDetail: JobFailureMessage.diagnostic(error))
+                guard let self, self.id == id else { return }
+                var detail = self.stopReason ?? JobFailureMessage.text(error)
+                var diagnostic = JobFailureMessage.diagnostic(error)
+                if self.discardCancelledWork {
+                    do { try await self.removeCancelledCaches(jobID: id, source: source) }
+                    catch { detail = "작업은 중단됐지만 임시 캐시 정리에 실패했습니다."; diagnostic += " · " + JobFailureMessage.diagnostic(error) }
+                } else { try? FileManager.default.removeItem(at: staging) }
+                self.finish(id: id, success: false, detail: detail, diagnosticDetail: diagnostic)
             }
         }
     }
@@ -319,16 +340,38 @@ final class SeparationJobs {
     func cancel(reason: String = "작업을 중단했습니다.", keepDownload: Bool = false) {
         guard let id, statusValue.active else { return }
         if queueItemID != nil { youtubeQueue.pause(); persistQueue() }
-        stopReason = reason; token?.cancel(keepDownload: keepDownload); operation?.cancel()
-        if !keepDownload, case .youtube(let url)? = source, let videoID = try? YouTubeDownload.videoID(url) {
-            backgroundDownloads.discard(videoID)
-        }
+        if stopReason == nil || !keepDownload { stopReason = reason }
+        discardCancelledWork = discardCancelledWork || !keepDownload
+        token?.cancel(keepDownload: keepDownload && !discardCancelledWork); operation?.cancel()
         diagnostics.update(stage: "cancelling", detail: reason)
         statusValue.detail = "작업을 중단하고 임시 파일을 정리하고 있습니다."; onChange?()
         if worker == nil {
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: taskIdentifier)
-            finish(id: id, success: false, detail: reason)
+            let source = self.source
+            worker = Task { [weak self] in
+                guard let self else { return }
+                do {
+                    if self.discardCancelledWork { try await self.removeCancelledCaches(jobID: id, source: source) }
+                    self.finish(id: id, success: false, detail: self.stopReason ?? reason)
+                } catch {
+                    self.finish(id: id, success: false, detail: "작업은 중단됐지만 임시 캐시 정리에 실패했습니다.", diagnosticDetail: JobFailureMessage.diagnostic(error))
+                }
+            }
         }
+    }
+    private func removeCancelledCaches(jobID: String, source: SeparationSource?) async throws {
+        var errors: [String] = []
+        if case .youtube(let url)? = source, let videoID = try? YouTubeDownload.videoID(url), !retainedVideoIDs(excluding: jobID).contains(videoID) {
+            do { try await backgroundDownloads.discard(videoID) } catch { errors.append(error.localizedDescription) }
+        }
+        do { try SeparationResumeCache(root: library.root.appendingPathComponent(".resume")).remove(jobID: jobID) }
+        catch { errors.append(error.localizedDescription) }
+        let staging = library.pending.appendingPathComponent(jobID)
+        do { if FileManager.default.fileExists(atPath: staging.path) { try FileManager.default.removeItem(at: staging) } }
+        catch { errors.append(error.localizedDescription) }
+        do { try await backgroundDownloads.prune(keeping: retainedVideoIDs()) }
+        catch { errors.append(error.localizedDescription) }
+        if !errors.isEmpty { throw AppFailure(errors.joined(separator: " · ")) }
     }
     private func finish(id: String, success: Bool, detail: String, title: String? = nil, diagnosticDetail: String? = nil) {
         guard self.id == id else { return }

@@ -113,6 +113,7 @@ targets:
     platform: iOS
     sources:
       - Tests/AppTests.swift
+      - Tests/WorkCacheTests.swift
       - path: build/fixtures
         type: folder
     dependencies:

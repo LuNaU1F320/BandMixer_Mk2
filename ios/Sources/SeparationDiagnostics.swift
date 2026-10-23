@@ -68,12 +68,13 @@ final class SeparationDiagnostics {
     }
     func update(stage: String, detail: String, progress: Double? = nil) {
         let changed = self.stage != stage
+        let detailChanged = self.detail != detail
         if let progress, progress.isFinite, progress > (progressFraction ?? -1) {
             progressFraction = min(1, max(0, progress)); lastProgressDate = Date()
         }
         if changed { stageStarted = Date() }
         self.stage = stage; self.detail = detail
-        if changed { sample(event: "stage") }
+        if changed || detailChanged { sample(event: "stage") }
     }
     func note(_ event: String) { sample(event: event) }
     func memoryWarning() {
