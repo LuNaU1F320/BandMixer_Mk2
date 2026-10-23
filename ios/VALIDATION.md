@@ -241,3 +241,11 @@ Windows 샌드박스에서는 Git Bash의 프로세스 시작과 CMake/MSVC 디�
 - 전송 ID와 삭제 상태를 검사하고 기존 transfer.json이 있는 경로만 콜백에서 사용한다. 취소 뒤 늦은 완료/이어하기 콜백으로 디렉터리를 재생성하지 않는다. 참조 없는 다운로드 잔여물도 다음 작업 시작/명시 삭제 시 정리한다. 기존 소유자 없는 체크포인트는 같은 음원 재시도 시 인계한다. 완료 곡과 원본 사용자 파일은 정리 대상이 아니다.
 - `WorkCacheTests.swift`에 소유권/기존 체크포인트, 경로 경계, 늦은 콜백, 참조 보존, 대기열 삭제, 취소 종료 순서, 메모리 중단/명시 취소 우선순위, 현재 곡만 취소, 재생 준비 종료, AAC 세부 진단 검사를 추가했다. macOS XCTest 실행 전이며 실기기 안정성의 증거로 간주하지 않는다.
 - Windows의 `node ios/scripts/test_bridge.cjs`, `git diff --check` 통과. Swift/Xcode는 로컬에 없어 macOS 검사로 확인한다. 별도 PC/Android/UI 작업의 로컬 변경은 이번 커밋에서 제외한다. Android 빌드는 하지 않는다.
+
+### macOS 검사·설치 파일
+
+- iOS 변경만 `ed9251d`, 추가 객체 해제/삭제 경합 보완은 `7f95f46`으로 커밋·push했다. 첫 실행39941555583은 최종 보완 소스로 교체하기 위해 준비 단계에서 취소했다. 최종 [Actions 39941775166](https://github.com/LuNaU1F320/BandMixer_Mk2/actions/runs/39941775166)은 head SHA `7f95f4690f600096662f41fbdbe49a5ac12587e2` 일치·성공이며 artifact는 `ios-build-30-1`이다.
+- `bash ios/scripts/test-simulators.sh`: iOS18/26 각각 27개 검사 중26개 통과·YouTube 네트워크1개 생략·실패0. 새 WorkCacheTests10개는 두 OS에서 모두 통과했다. 취소 종료 순서/캐시 삭제/현재 곡만 취소/남은 대기 자료 보존/이전 콜백 차단/기존 체크포인트 인계를 확인했다. 네트워크 없이 파일과 주입한 콜백으로 검사했으며, 시뮬레이터의 nsurlsessiond 연결 경고가 있어 실제 백그라운드 전송 취소 성공을 뜻하지 않는다. 새 검사 문자열 읽기2곳의 iOS18 deprecated 경고도 남으며 컴파일 오류는 없었다.
+- 브리지·큐 CLI·기존 네이티브 DSP 검사 및 기존 AAC/실제 모델/FLAC 회귀 검사 통과. `ARCHIVE SUCCEEDED`; build_only=false/upload_testflight=false/youtube_smoke=false. 로그 `ios/build/memory-cache-39941775166.log`.
+- `package-unsigned.py`로 `ios/build/free-device-test/BandMixer-0.1.11-memory-cache-test-unsigned.ipa` 생성. 버전은0.1.11/12이며 이전 IPA와 파일명을 구분했다. 51403116 bytes, SHA-256 `95c7bb33a38ca6df7dee0615843031f84fbbb48a4c90adb1690ca7b3c58f37f5`. ZIP CRC·Mach-O0755·iPhoneOS·최소18.0·family[1,2]·문서 공유 확인. 웹/브리지/레이아웃/동봉 노트는 빌드 커밋 소스와 줄바꿈 정규화 후 일치하고 모델은 이전0.1.11 IPA와 바이트 동일하다. 검증 JSON은 IPA 옆 `.verification.json`이다.
+- 실기기 미검증: iPad Air3에서 같은 곡 반복 분리의 메모리 최고치/완료 여부, 실제 다운로드와 분리 중 명시 취소→임시 공간 감소→같은 링크 새 다운로드, 메모리 중단→완료 구간 재사용, 남은 대기 곡 재개. 전송 종료·파일 삭제 실패는 사용자에게 표시하며 임시 공간 감소 수치는 실기기에서 측정한다. 소유자 없는 기존 체크포인트는 같은 음원 재시도 시 인계하므로 이전 캐시 전체의 일괄 삭제를 의미하지 않는다. 같은 계정으로 위 IPA를 iLoader 재서명/덮어 설치한다.
