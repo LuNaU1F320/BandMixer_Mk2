@@ -53,7 +53,9 @@ pub fn register(root: &Path, id: &str, title: String, fourth_label: String) -> R
     let mut stems: [Option<String>; 4] = Default::default();
     let mut common = None;
     for (i, name) in ["vocals", "drums", "bass", "other"].iter().enumerate() {
-        let (path, rel) = if dir.join(format!("{name}.flac")).is_file() {
+        let (path, rel) = if dir.join(format!("{name}.mp3")).is_file() {
+            (dir.join(format!("{name}.mp3")), format!("{id}/{name}.mp3"))
+        } else if dir.join(format!("{name}.flac")).is_file() {
             (dir.join(format!("{name}.flac")), format!("{id}/{name}.flac"))
         } else {
             (dir.join(format!("{name}.wav")), format!("{id}/{name}.wav"))

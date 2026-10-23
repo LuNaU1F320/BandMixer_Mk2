@@ -4,6 +4,7 @@ from ctypes import wintypes
 import json
 import subprocess
 import time
+import uuid
 import numpy as np
 import soundfile as sf
 
@@ -17,7 +18,7 @@ audio = .08 * np.sin(2*np.pi*220*t) + .06*np.sin(2*np.pi*440*t) + .04*np.sin(2*n
 audio += np.where(np.mod(t, .5) < .025, .05*np.sin(2*np.pi*80*t)*np.exp(-np.mod(t,.5)*60), 0)
 sf.write(source, np.column_stack((audio, audio)), 44100, subtype="PCM_24")
 before = source.read_bytes()
-output = OUT / "parts"; output.mkdir(exist_ok=True)
+output = OUT / ("parts-" + uuid.uuid4().hex); output.mkdir(exist_ok=True)
 request = OUT / "request.json"
 request.write_text(json.dumps({"mode":"separate", "source":str(source), "output":str(output)}, ensure_ascii=False), encoding="utf-8")
 
@@ -40,11 +41,11 @@ print(stdout.decode('utf-8', errors='replace'))
 if process.returncode: print(stderr.decode('utf-8', errors='replace')); raise SystemExit(process.returncode)
 results = {"sourceSeconds":8, "elapsedSeconds":round(time.perf_counter()-started, 3), "workerPeakMiB":round(peak/1024/1024, 2), "stems":[]}
 for stem in ["vocals", "drums", "bass", "other"]:
-    path = output / f"{stem}.flac"; info = sf.info(path)
+    path = output / f"{stem}.mp3"; info = sf.info(path)
     assert (info.frames, info.samplerate, info.channels) == (352800, 44100, 2), info
     samples, _ = sf.read(path); assert np.isfinite(samples).all()
     results["stems"].append({"name":stem,"frames":info.frames,"bytes":path.stat().st_size,"peak":float(np.max(np.abs(samples)))})
 assert source.read_bytes() == before
-assert sorted(p.name for p in output.iterdir()) == ["bass.flac", "drums.flac", "other.flac", "vocals.flac"]
+assert sorted(p.name for p in output.iterdir()) == ["bass.mp3", "drums.mp3", "other.mp3", "vocals.mp3"]
 (OUT / "results.json").write_text(json.dumps(results,indent=2), encoding="utf-8")
 print(json.dumps(results, indent=2))

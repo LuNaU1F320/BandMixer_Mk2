@@ -85,9 +85,9 @@ with patch.dict(download.__globals__, download_youtube_uncached=lambda *args: (_
             with self.assertRaises(ValueError): worker.import_parts(data, output, False, FFMPEG)
             worker.import_parts(data, output, True, FFMPEG)
             self.assertFalse(list(output.rglob("*.wav")))
-            self.assertEqual(sf.info(output / "vocals.flac").subtype, "PCM_24")
-            self.assertEqual(sf.info(output / "drums.flac").frames, 5000)
-            values, _ = sf.read(output / "drums.flac"); np.testing.assert_allclose(values[:4000], .2, atol=1e-5); np.testing.assert_array_equal(values[4000:], 0)
+            self.assertEqual(sorted(p.name for p in output.iterdir()), ["drums.mp3", "vocals.mp3"])
+            self.assertEqual(sf.info(output / "drums.mp3").frames, 5000)
+            values, _ = sf.read(output / "drums.mp3"); self.assertLess(abs(np.mean(values[300:3500]) - .19), .02); self.assertLess(np.max(np.abs(values[4600:])), .005)
             self.assertEqual(originals, [long.read_bytes(), short.read_bytes()])
 
     def test_corrupt_source_fails(self):
@@ -118,7 +118,7 @@ with patch.dict(download.__globals__, download_youtube_uncached=lambda *args: (_
                     if thumbnail:
                         self.assertTrue((output / "cover.jpg").is_file())
 
-    def test_separation_uses_flac_for_intermediate_and_all_stems(self):
+    def test_separation_uses_lossless_intermediate_and_mp3_stems(self):
         with tempfile.TemporaryDirectory(dir=ROOT / "artifacts") as temp:
             temp = Path(temp); output = temp / "out"; output.mkdir()
             source = temp / "original.flac"
@@ -139,10 +139,10 @@ with patch.dict(download.__globals__, download_youtube_uncached=lambda *args: (_
                         self.model_instance.write_audio(f"{stem}.flac", samples)
             with patch("audio_separator.separator.Separator", FakeSeparator), patch.object(worker.socket, "socket"), patch.object(worker.socket, "create_connection"):
                 worker.separate(source, output, temp, FFMPEG)
-            self.assertEqual(sorted(p.name for p in output.iterdir()), sorted(f"{stem}.flac" for stem in worker.STEMS))
+            self.assertEqual(sorted(p.name for p in output.iterdir()), sorted(f"{stem}.mp3" for stem in worker.STEMS))
             for part in output.iterdir():
                 info = sf.info(part)
-                self.assertEqual((info.frames, info.channels, info.samplerate, info.subtype), (5000, 2, 44100, "PCM_24"))
+                self.assertEqual((info.frames, info.channels, info.samplerate), (5000, 2, 44100))
             self.assertEqual(source.read_bytes(), original)
 
 if __name__ == "__main__": unittest.main()

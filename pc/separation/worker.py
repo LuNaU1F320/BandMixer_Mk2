@@ -32,6 +32,24 @@ def block_network(*args, **kwargs):
     raise RuntimeError("오프라인 분리 엔진은 네트워크에 연결하지 않습니다. 모델 패키지를 확인하세요.")
 
 
+def encode_mp3(target: Path, frames: int, ffmpeg: Path, *, source: Path | None = None, samples=None) -> None:
+    """Encode once, retaining the Xing/LAME delay and padding information."""
+    import soundfile as sf
+    command = [str(ffmpeg), "-nostdin", "-v", "error", "-y"]
+    payload = None
+    if source is not None:
+        command += ["-i", str(source)]
+    else:
+        command += ["-f", "f32le", "-ar", "44100", "-ac", "2", "-i", "pipe:0"]
+        payload = memoryview(samples).cast("B")
+    command += ["-vn", "-map_metadata", "-1", "-c:a", "libmp3lame", "-b:a", "128k", "-ar", "44100", "-ac", "2", "-write_xing", "1", str(target)]
+    result = subprocess.run(command, input=payload, capture_output=True, creationflags=0x08000000 if os.name == "nt" else 0)
+    if result.returncode:
+        raise ValueError(f"MP3 저장에 실패했습니다: {result.stderr.decode('utf-8', errors='replace')[-1500:]}")
+    info = sf.info(target)
+    if (info.frames, info.samplerate, info.channels) != (frames, 44100, 2):
+        raise ValueError("압축 결과의 길이·샘플레이트·채널이 일치하지 않습니다.")
+
 def separate(source: Path, output: Path, models: Path, ffmpeg: Path) -> None:
     import numpy as np
     import soundfile as sf
@@ -57,14 +75,12 @@ def separate(source: Path, output: Path, models: Path, ffmpeg: Path) -> None:
 
     def write_balanced(stem_path, samples):
         nonlocal written
-        # 24-bit FLAC lossless export: preserves original dynamic range and balance
-        # while dramatically reducing disk usage compared to 32-bit float WAV.
         samples = np.asarray(samples, dtype=np.float32)
         if samples.shape != (info.frames, 2) or not np.isfinite(samples).all():
             raise ValueError("모델 출력의 길이·채널 또는 샘플 값이 올바르지 않습니다.")
-        samples = np.clip(samples, -1.0, 1.0)
-        target = (output / Path(stem_path).stem).with_suffix(".flac")
-        sf.write(target, samples, 44100, format="FLAC", subtype="PCM_24")
+        samples = np.ascontiguousarray(np.clip(samples, -1.0, 1.0), dtype="<f4")
+        target = (output / Path(stem_path).stem).with_suffix(".mp3")
+        encode_mp3(target, info.frames, ffmpeg, samples=samples)
         written += 1
         emit("writing", f"파트 저장 중 ({written}/4)", written / 4)
 
@@ -73,7 +89,7 @@ def separate(source: Path, output: Path, models: Path, ffmpeg: Path) -> None:
     emit("separating", "CPU에서 4파트 분리 중입니다.")
     separator.separate(str(decoded), custom_output_names=names)
     for stem in STEMS:
-        part = sf.info(output / f"{stem}.flac")
+        part = sf.info(output / f"{stem}.mp3")
         if (part.frames, part.samplerate, part.channels) != (info.frames, 44100, 2):
             raise ValueError("네 파트의 길이·샘플레이트·채널이 일치하지 않습니다.")
     decoded.unlink()
@@ -107,6 +123,10 @@ def import_parts(source: dict, output: Path, allow_pad: bool, ffmpeg: Path) -> N
             while remaining:
                 n = min(remaining, len(silence)); writer.write(silence[:n]); remaining -= n
         temp.replace(path)
+    # Padding and length checks happen in lossless PCM before the single lossy encode.
+    for path in frames:
+        encode_mp3(path.with_suffix(".mp3"), longest, ffmpeg, source=path)
+        path.unlink()
     if source.get("cover"):
         cover = Path(source["cover"])
         if cover.suffix.lower() not in {".png", ".jpg", ".jpeg"} or cover.stat().st_size > 10 * 1024 * 1024:
