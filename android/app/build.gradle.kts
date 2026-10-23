@@ -83,6 +83,25 @@ val verifySeparationModel by tasks.registering {
 }
 tasks.named("preBuild") { dependsOn(verifySeparationModel) }
 
+val verifyPatchNotes by tasks.registering {
+    group = "verification"
+    description = "Verify the current version has exactly one patch notes section."
+    // Override only for isolated validation fixtures; normal builds use android/PATCH_NOTES.md.
+    val notes = providers.gradleProperty("patchNotesFile").map { file(it) }
+        .orElse(layout.projectDirectory.file("../PATCH_NOTES.md").asFile)
+    inputs.file(notes)
+    inputs.property("versionName", android.defaultConfig.versionName ?: "")
+    inputs.property("versionCode", android.defaultConfig.versionCode ?: 0)
+    doLast {
+        val heading = "## ${android.defaultConfig.versionName} (${android.defaultConfig.versionCode}) — "
+        check(notes.get().isFile) { "Android patch notes file is missing: ${notes.get()}" }
+        check(notes.get().readLines(Charsets.UTF_8).count { it.startsWith(heading) } == 1) {
+            "Add exactly one Android patch notes section: $heading"
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn(verifyPatchNotes) }
+
 dependencies {
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")

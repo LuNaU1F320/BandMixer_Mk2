@@ -1,4 +1,5 @@
 import './style.css';
+import { briefError, jobPresentation, TimedNotice } from './job-presentation';
 import { invoke, convertFileSrc, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
@@ -228,9 +229,7 @@ app.innerHTML = `
   </main>
   <dialog id="youtube-dialog">
     <h2>유튜브 링크로 분리하기</h2>
-    <p>유튜브 영상 링크를 입력하면 음원을 다운로드하여 4파트로 분리합니다.</p>
     <input id="youtube-url" type="url" placeholder="https://www.youtube.com/watch?v=..." aria-label="유튜브 링크 입력" class="url-input" autocomplete="off" spellcheck="false">
-    <small>인터넷 연결이 필요합니다. 보컬 · 드럼 · 베이스 · 나머지 악기로 자동 분리됩니다.</small>
     <div class="dialog-actions">
       <button id="youtube-close" class="button secondary">취소</button>
       <button id="youtube-confirm" class="button primary">다운로드 및 분리 시작</button>
@@ -395,7 +394,14 @@ function renderThemeDialog() {
 }
 
 const selected = () => view.tracks.find(t => t.id === view.selectedId);
-function message(value: string, error = false) { text('message', value); el('message').classList.toggle('error', error); }
+const messageNotice = new TimedNotice(() => { el('message').hidden = true; });
+const jobNotice = new TimedNotice(() => { el('job-panel').hidden = true; });
+function message(value: string, error = false) {
+  messageNotice.update(error ? `${view.selectedId || ''}:${value}` : '');
+  text('message', error ? briefError(value) : value);
+  el('message').hidden = !value || (error && messageNotice.dismissed);
+  el('message').classList.toggle('error', error);
+}
 async function action(work: () => Promise<void>) {
   try { await work(); } catch (error) { message(String(error), true); }
 }
@@ -424,29 +430,34 @@ function updateAvailability() {
 
 function renderJob(job: Job) {
   view.job = job;
-  el('job-panel').hidden = !job.active && job.stage !== 'failed';
+  const display = jobPresentation(job);
+  jobNotice.update(display.terminal ? `${job.stage}:${job.detail}` : '');
+  el('job-panel').hidden = (!job.active && !display.terminal) || jobNotice.dismissed;
   el('drop-zone').hidden = view.tracks.length > 0 || job.active;
-  const titles: Record<string, string> = {
-    starting: '분리 준비 중',
-    downloading: '유튜브 음원 다운로드 중',
-    decoding: '음원 읽는 중',
-    loading: '분리 모델 준비 중',
-    separating: '4파트 분리 중',
-    writing: '파트 저장 중',
-    failed: '작업 실패',
-    cancelled: '작업 취소'
-  };
-  text('job-title', titles[job.stage] ?? '분리 대기');
-  text('job-detail', job.detail || '보컬 · 드럼 · 베이스 · 나머지 악기');
+  text('job-title', display.title);
+  text('job-detail', display.detail);
+  el('job-detail').hidden = !display.detail;
   el('cancel').hidden = !job.active;
   const progress = el<HTMLProgressElement>('progress');
   progress.hidden = !job.active;
   if (job.progress === null) progress.removeAttribute('value'); else progress.value = job.progress;
-  el('job-detail').classList.toggle('error', job.stage === 'failed');
+  el('job-detail').classList.toggle('error', display.terminal);
   updateAvailability();
 }
 
+const titleObserver = new ResizeObserver(entries => {
+  for (const {target} of entries) {
+    const label = target as HTMLElement;
+    const content = label.firstElementChild as HTMLElement | null;
+    const distance = content ? Math.max(0, content.scrollWidth - label.clientWidth) : 0;
+    label.classList.toggle('is-overflowing', distance > 1);
+    label.style.setProperty('--title-overflow', `${distance}px`);
+    label.style.setProperty('--title-duration', `${Math.max(6, distance / 24)}s`);
+  }
+});
+
 function render() {
+  titleObserver.disconnect();
   text('track-count', String(view.tracks.length));
   const list = el('tracks'); list.replaceChildren();
   if (!view.tracks.length) {
@@ -474,7 +485,10 @@ function render() {
     const textDiv = document.createElement('div');
     textDiv.className = 'track-info';
     const label = document.createElement('span');
-    label.textContent = track.title;
+    const titleContent = document.createElement('span');
+    titleContent.textContent = track.title;
+    label.append(titleContent);
+    label.title = track.title;
     label.className = 'track-title';
     const duration = document.createElement('small');
     duration.textContent = time(track.duration);
@@ -493,6 +507,7 @@ function render() {
 
     button.append(thumb, textDiv, deleteBtn);
     list.append(button);
+    titleObserver.observe(label);
   }
 
   const track = selected();
@@ -501,11 +516,14 @@ function render() {
     abLoop.b = null;
     abLoop.active = false;
     lastSelectedId = track?.id ?? null;
+    lastAudioError = '';
+    message('');
   }
   el<HTMLInputElement>('master-volume').value = String(view.masterVolume);
   text('master-label', `${Math.round(view.masterVolume * 100)}%`);
   text('title', track?.title ?? '곡을 선택하세요');
-  text('subtitle', track ? `${track.stems.filter(Boolean).length}파트 · ${time(track.duration)}` : '원곡을 분리하거나 유튜브 링크를 입력하세요.');
+  text('subtitle', '');
+  el('subtitle').hidden = true;
 
   const cover = el('cover'); cover.replaceChildren();
   if (view.coverPath) {
@@ -729,7 +747,7 @@ function updateTransport() {
   text('play', playback.playing ? '⏸' : '▶');
   el('play').ariaLabel = playback.playing ? '일시정지' : '재생';
   if (playback.error && playback.error !== lastAudioError) { message(playback.error, true); lastAudioError = playback.error; }
-  if (!playback.error) lastAudioError = '';
+  if (!playback.error && lastAudioError) { lastAudioError = ''; message(''); }
   updateABVisuals();
 }
 
@@ -1154,6 +1172,15 @@ el('cancel').addEventListener('click', () => void action(async () => { await inv
 el('play').addEventListener('click', () => void exclusive(async () => { await settingsQueue; await invoke(playback.playing ? 'pause' : 'play'); playback = await invoke<Playback>('playback_state'); updateTransport(); }));
 el('restart').addEventListener('click', () => void action(async () => { await invoke('seek', { seconds: 0 }); playback = await invoke<Playback>('playback_state'); updateTransport(); }));
 el('repeat').addEventListener('click', () => saveSetting(s => { s.looping = !s.looping; el('repeat').classList.toggle('active', s.looping); el('repeat').setAttribute('aria-pressed', String(s.looping)); }));
+function releaseSeek() { seeking = false; }
+// Normal release may precede range's change event: do not overwrite its pending value.
+for (const event of ['pointerup', 'mouseup', 'touchend']) {
+  window.addEventListener(event, releaseSeek);
+}
+for (const event of ['pointercancel', 'touchcancel', 'blur']) {
+  window.addEventListener(event, () => { releaseSeek(); updateTransport(); });
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) { releaseSeek(); updateTransport(); } });
 el('seek').addEventListener('input', () => { seeking = true; text('elapsed', time(Number(el<HTMLInputElement>('seek').value))); });
 el('seek').addEventListener('change', () => void action(async () => { try { await invoke('seek', { seconds: Number(el<HTMLInputElement>('seek').value) }); playback = await invoke<Playback>('playback_state'); } finally { seeking = false; updateTransport(); } }));
 el('speed').addEventListener('input', () => updateSpeedUI(Number(el<HTMLInputElement>('speed').value)));

@@ -50,6 +50,37 @@ impl Jobs {
 pub fn hidden(command: &mut Command) {
     #[cfg(windows)] { use std::os::windows::process::CommandExt; command.creation_flags(0x08000000); }
 }
+// Called only after library.json is saved. Never follow a cache path outside this root.
+pub fn remove_download_cache(root: &Path, id: &str) {
+    if id.len() != 11 || !id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-') { return; }
+    if let Ok(root) = root.canonicalize() {
+        let expected = root.join(".downloads").join(id);
+        if let Ok(path) = expected.canonicalize() {
+            if path == expected { let _ = fs::remove_dir_all(path); }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn registered_cache_cleanup_preserves_tracks_and_other_downloads() {
+        let root = std::env::temp_dir().join(format!("bandmixer-cache-{}", uuid::Uuid::new_v4()));
+        for path in [".downloads/abcdefghijk", ".downloads/other123456", "completed-track"] {
+            fs::create_dir_all(root.join(path)).unwrap();
+            fs::write(root.join(path).join("audio"), b"keep").unwrap();
+        }
+        remove_download_cache(&root, "../completed-track");
+        assert!(root.join("completed-track/audio").is_file());
+        remove_download_cache(&root, "abcdefghijk");
+        assert!(!root.join(".downloads/abcdefghijk").exists());
+        assert!(root.join(".downloads/other123456/audio").is_file());
+        assert!(root.join("completed-track/audio").is_file());
+        assert!(root.canonicalize().unwrap().starts_with(std::env::temp_dir().canonicalize().unwrap()));
+        fs::remove_dir_all(root).unwrap();
+    }
+}
 pub fn runtime(resources: &Path) -> Result<PathBuf, String> {
     let root = resources.join("resources/runtime");
     if !root.join("python.exe").is_file() || !root.join("worker.py").is_file() || !root.join("ffmpeg.exe").is_file() { return Err("내장 분리 런타임이 없습니다. 개발 환경에서는 prepare-runtime.py를 실행하세요.".into()); }

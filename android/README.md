@@ -104,3 +104,9 @@ USB 디버깅을 허용한 기기를 연결한 뒤:
 - 연결 기기가 없는 상태에서는 휴대폰에서의 AudioTrack 청취·성능·설치 동작을 검증할 수 없습니다.
 - 로그인·지역·연령 제한 또는 유튜브 서버 변경에 따른 모든 영상의 다운로드 성공을 보장하지 않습니다.
 - 이번 SCNet 빌드 검증 결과는 `VALIDATION_0.3.9.1_SCNET.md`에 기록합니다. 이전 동명 버전 기록 `VALIDATION_0.3.9.1.md`도 보존합니다.
+
+## 패치 노트 작성
+
+변경 이력은 [PATCH_NOTES.md](PATCH_NOTES.md)에 기록합니다. 기능 변경은 `미배포 변경`에 작성하고, 버전 변경 시 새 versionName/versionCode 항목으로 옮기며 실제 검증 범위와 미검증 사항을 구분합니다. 새 APK를 만들기 전에는 포함·배포 완료로 기록하지 않습니다.
+
+`./gradlew :app:verifyPatchNotes --offline`(Windows: `gradlew.bat`)로 APK 없이 독립 검사합니다. `preBuild`에서도 실행하며 `## versionName (versionCode) — ` 항목이 정확히 하나 있어야 합니다. 모델 검사와 분리된 문서 검사이며 앱 기능은 변경하지 않습니다.

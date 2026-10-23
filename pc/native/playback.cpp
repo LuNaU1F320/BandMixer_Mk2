@@ -16,6 +16,10 @@
 
 namespace {
 constexpr uint32_t rate = 44100, block = 1024, ring_frames = 4096;
+constexpr uint64_t unlimited = UINT64_MAX;
+int64_t clock_ns() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 ma_result open_decoder(const char* path, ma_decoder_config* config, ma_decoder* decoder) {
 #ifdef _WIN32
     int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, nullptr, 0);
@@ -44,6 +48,40 @@ struct bm_engine {
     std::atomic<bool> closing{false}, playing{false}, source_done{false}, looping{false};
     std::atomic<uint64_t> delivered{0}, count_remaining{0};
     uint64_t length = 0, source_cursor = 0, count_total = 0;
+    uint64_t rendered = 0, first_cycle = 0, cycle_frames = 1;
+    std::atomic<uint64_t> output_limit{unlimited};
+    struct OutputStamp {
+        std::atomic<uint64_t> sequence{0}, start{0}, count{0};
+        std::atomic<int64_t> time{0};
+    };
+    std::array<OutputStamp, 256> history{};
+    std::atomic<uint64_t> history_count{0};
+    int64_t output_latency_ns = 0;
+    std::atomic<double> paused_position{0};
+    uint64_t audible_frames() const {
+        if (offline) return delivered.load();
+        const int64_t target = clock_ns() - output_latency_ns;
+        const uint64_t end = history_count.load();
+        for (uint64_t i = 0; i < std::min<uint64_t>(end, history.size()); ++i) {
+            const auto& stamp = history[(end - 1 - i) % history.size()];
+            const auto sequence = stamp.sequence.load();
+            if (sequence != (end - i) * 2) continue;
+            const auto time = stamp.time.load();
+            const auto start = stamp.start.load(), count = stamp.count.load();
+            if (stamp.sequence.load() != sequence || time > target) continue;
+            return start + std::min<uint64_t>(count, uint64_t((target - time) * rate / 1000000000));
+        }
+        return 0;
+    }
+    void record_output(uint64_t start, uint32_t count, uint32_t leading_silence) {
+        const auto index = history_count.load();
+        auto& stamp = history[index % history.size()];
+        stamp.sequence = index * 2 + 1;
+        stamp.time = clock_ns() + int64_t(leading_silence) * 1000000000 / rate;
+        stamp.start = start; stamp.count = count;
+        stamp.sequence = (index + 1) * 2;
+        history_count = index + 1;
+    }
     uint64_t beat_frames = 0;
     double base_seconds = 0;
     std::atomic<float> speed{1};
@@ -62,6 +100,10 @@ struct bm_engine {
             config.dataCallback = callback;
             config.pUserData = this;
             device_ready = ma_device_init(nullptr, &config, &device) == MA_SUCCESS;
+            if (device_ready) {
+                // Backend-reported buffering is an estimate; Bluetooth/external hardware may add delay.
+                output_latency_ns = int64_t(device.playback.internalPeriodSizeInFrames) * device.playback.internalPeriods * 1000000000 / device.playback.internalSampleRate;
+            }
             if (!device_ready) error = "오디오 출력 장치를 초기화하지 못했습니다.";
             producer = std::thread([this] { produce(); });
         }
@@ -76,14 +118,23 @@ struct bm_engine {
         ma_pcm_rb_uninit(&ring);
     }
     double position() const {
-        double value = base_seconds + double(delivered.load()) * speed.load() / rate;
-        double duration = double(length) / rate;
-        return looping && duration > 0 ? std::fmod(value, duration) : std::min(value, duration);
+        if (!offline && !playing) return paused_position.load();
+        const uint64_t frames = audible_frames(), limit = output_limit.load();
+        const double duration = double(length) / rate;
+        if (limit != unlimited && frames >= limit) return duration;
+        const double value = base_seconds + double(frames) * speed.load() / rate;
+        return duration > 0 ? std::fmod(value, duration) : 0;
     }
     void reset_at(double seconds) {
         base_seconds = std::clamp(seconds, 0.0, double(length) / rate);
         source_cursor = uint64_t(base_seconds * rate);
         delivered = 0;
+        rendered = 0;
+        first_cycle = uint64_t(std::llround((double(length) - source_cursor) / speed.load()));
+        cycle_frames = std::max<uint64_t>(1, uint64_t(std::llround(double(length) / speed.load())));
+        output_limit = looping ? unlimited : first_cycle;
+        history_count = 0;
+        paused_position = base_seconds;
         count_remaining = 0;
         flushed = false;
         source_done = false;
@@ -96,8 +147,12 @@ struct bm_engine {
         uint32_t filled = 0;
         // Decode and stretch only on the producer (or offline verification) thread.
         while (filled < requested) {
-            auto got = stretch.receiveSamples(output + filled * 2, requested - filled);
+            const auto limit = output_limit.load();
+            if (rendered >= limit) { eof_pending = true; break; }
+            const uint32_t wanted = uint32_t(std::min<uint64_t>(requested - filled, limit - rendered));
+            auto got = stretch.receiveSamples(output + filled * 2, wanted);
             filled += got;
+            rendered += got;
             if (filled == requested) break;
             if (source_cursor >= length) {
                 if (!flushed) { stretch.flush(); flushed = true; continue; }
@@ -168,9 +223,13 @@ struct bm_engine {
             ++filled; --remaining;
         }
         self->count_remaining = remaining;
+        const uint32_t leading_silence = filled;
+        const uint64_t start = self->delivered.load();
         uint32_t delivered = 0;
         while (filled < frames) {
-            ma_uint32 count = frames - filled;
+            const auto limit = self->output_limit.load();
+            if (start + delivered >= limit) break;
+            ma_uint32 count = ma_uint32(std::min<uint64_t>(frames - filled, limit - start - delivered));
             void* buffer = nullptr;
             ma_pcm_rb_acquire_read(&self->ring, &count, &buffer);
             if (!count) break;
@@ -180,8 +239,14 @@ struct bm_engine {
             filled += count;
             delivered += count;
         }
+        self->record_output(start, delivered, leading_silence);
         self->delivered.fetch_add(delivered);
-        if (self->source_done && ma_pcm_rb_available_read(&self->ring) == 0) self->playing = false;
+        // Keep delivering silence until the final samples have passed the estimated output delay.
+        if ((self->delivered >= self->output_limit || (self->source_done && ma_pcm_rb_available_read(&self->ring) == 0)) &&
+            self->audible_frames() >= self->delivered) {
+            self->paused_position = double(self->length) / rate;
+            self->playing = false;
+        }
     }
 };
 
@@ -262,9 +327,11 @@ void bm_pause(bm_engine* engine) {
     if (engine->device_ready) ma_device_stop(&engine->device);
     std::lock_guard lock(engine->mutex);
     bool counting = engine->count_remaining != 0;
+    if (engine->playing) engine->paused_position = engine->position();
     engine->playing = false;
     engine->count_remaining = 0;
     if (counting) engine->reset_at(0);
+    else if (!engine->offline) engine->reset_at(engine->paused_position);
 }
 void bm_seek(bm_engine* engine, double seconds) {
     bool was_playing = engine->playing;
@@ -292,20 +359,20 @@ void bm_gain(bm_engine* engine, int stem, float gain) {
 }
 void bm_master_volume(bm_engine* engine, float gain) { engine->master_volume = std::clamp(gain, 0.f, 1.f); }
 void bm_loop(bm_engine* engine, int looping) {
-    bool enabled = looping != 0;
+    std::lock_guard lock(engine->mutex);
+    const bool enabled = looping != 0;
     if (engine->looping == enabled) return;
-    bool was_playing = engine->playing;
-    double position;
-    { std::lock_guard lock(engine->mutex); position = engine->position(); }
-    auto countdown = engine->count_remaining.load();
-    bm_pause(engine);
-    {
-        std::lock_guard lock(engine->mutex);
-        engine->looping = enabled;
-        engine->reset_at(position);
-        engine->count_remaining = countdown;
+    engine->looping = enabled;
+    if (enabled) {
+        engine->output_limit = unlimited;
+        engine->source_done = false;
+        engine->eof_pending = false;
+    } else {
+        const auto consumed = engine->delivered.load();
+        engine->output_limit = consumed < engine->first_cycle ? engine->first_cycle :
+            engine->first_cycle + ((consumed - engine->first_cycle) / engine->cycle_frames + 1) * engine->cycle_frames;
     }
-    if (was_playing) bm_play(engine, 0);
+    engine->wake.notify_all();
 }
 bm_snapshot bm_state(bm_engine* engine) {
     std::lock_guard lock(engine->mutex);

@@ -127,7 +127,7 @@ fn start_job(app: tauri::AppHandle, state: Arc<AppState>, mode: &str, source: se
         let result = (|| -> Result<(), String> {
             fs::create_dir_all(&pending).map_err(|e| e.to_string())?;
             fs::create_dir_all(&job_dir).map_err(|e| e.to_string())?;
-            fs::write(&request, serde_json::to_vec(&serde_json::json!({ "mode": mode, "source": source, "output": pending, "allowPad": allow_pad })).unwrap()).map_err(|e| e.to_string())?;
+            fs::write(&request, serde_json::to_vec(&serde_json::json!({ "mode": mode, "source": source, "output": pending, "allowPad": allow_pad, "downloadCache": state.root.join(".downloads") })).unwrap()).map_err(|e| e.to_string())?;
             state.jobs.publish(&app, "starting", "작업을 준비하고 있습니다.", None, true);
             jobs::run(&app, &state.jobs, &state.resources, &request)?;
             if state.jobs.cancel.load(Ordering::SeqCst) { return Err("작업을 취소했습니다.".into()); }
@@ -139,6 +139,9 @@ fn start_job(app: tauri::AppHandle, state: Arc<AppState>, mode: &str, source: se
             } else {
                 title
             };
+            let cache_marker = pending.join(".youtube-cache-id");
+            let cache_id = fs::read_to_string(&cache_marker).ok();
+            if cache_marker.exists() { fs::remove_file(&cache_marker).map_err(|e| e.to_string())?; }
             fs::rename(&pending, &destination).map_err(|e| e.to_string())?;
             let track = library::register(&state.root, &id, final_title, fourth_label)?;
             if (mode == "separate" || mode == "youtube") && track.stems.iter().any(Option::is_none) { return Err("네 파트 중 일부가 생성되지 않았습니다.".into()); }
@@ -146,6 +149,9 @@ fn start_job(app: tauri::AppHandle, state: Arc<AppState>, mode: &str, source: se
             if state.jobs.cancel.load(Ordering::SeqCst) { return Err("작업을 취소했습니다.".into()); }
             library.tracks.push(track);
             if let Err(error) = library::save(&state.root, &library) { library.tracks.pop(); return Err(error); }
+            if mode == "youtube" {
+                if let Some(id) = cache_id { jobs::remove_download_cache(&state.root, &id); }
+            }
             Ok(())
         })();
         // The worker has exited: requests, logs and its cache are no longer needed.

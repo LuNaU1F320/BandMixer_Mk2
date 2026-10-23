@@ -601,6 +601,14 @@ main#layout {
 .track-thumb-placeholder { font-size: 15px; color: var(--mygo-blue); }
 .track-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .track-title { font-size: 12px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.track-title>span{display:inline-block;min-width:100%}
+.track-title.is-overflowing{text-overflow:clip}
+.track-title.is-overflowing>span{animation:library-title-scroll var(--title-duration) ease-in-out infinite alternate}
+@keyframes library-title-scroll{0%,15%{transform:translateX(0)}85%,100%{transform:translateX(calc(-1 * var(--title-overflow)))}}
+@media(prefers-reduced-motion:reduce){.track-title.is-overflowing{text-overflow:ellipsis}.track-title.is-overflowing>span{animation:none}}
+.track.selected .track-delete-btn{opacity:.4}
+#job-detail.error,#message.error{overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#job-detail[hidden],#message[hidden],#subtitle[hidden]{display:none}
 .track-info small { font-size: 10px; color: var(--muted); }
 .track-delete-btn {
   opacity: 0;

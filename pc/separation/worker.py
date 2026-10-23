@@ -2,6 +2,7 @@
 from __future__ import annotations
 import argparse
 import contextlib
+import hashlib
 import json
 import logging
 import os
@@ -11,6 +12,7 @@ import socket
 import subprocess
 import sys
 import traceback
+from urllib.parse import parse_qs, urlparse
 
 STEMS = ("vocals", "drums", "bass", "other")
 
@@ -28,6 +30,7 @@ def decode(source: Path, target: Path, ffmpeg: Path) -> None:
 
 def block_network(*args, **kwargs):
     raise RuntimeError("오프라인 분리 엔진은 네트워크에 연결하지 않습니다. 모델 패키지를 확인하세요.")
+
 
 def separate(source: Path, output: Path, models: Path, ffmpeg: Path) -> None:
     import numpy as np
@@ -110,7 +113,66 @@ def import_parts(source: dict, output: Path, allow_pad: bool, ffmpeg: Path) -> N
             raise ValueError("커버는 PNG·JPG 형식의 10MB 이하 파일이어야 합니다.")
         shutil.copyfile(cover, output / f"cover{cover.suffix.lower()}")
 
-def download_youtube(url: str, output: Path, ffmpeg: Path) -> Path:
+def youtube_video_id(url: str) -> str:
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if host == "youtu.be":
+        video_id = parsed.path.strip("/").split("/")[0]
+    elif host in {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}:
+        parts = parsed.path.strip("/").split("/")
+        video_id = parse_qs(parsed.query).get("v", [""])[0] if parsed.path == "/watch" else parts[1] if len(parts) == 2 and parts[0] in {"shorts", "embed", "live"} else ""
+    else:
+        video_id = ""
+    if parsed.scheme not in {"http", "https"} or len(video_id) != 11 or not all(c in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for c in video_id):
+        raise ValueError("올바른 유튜브 영상 링크를 입력하세요.")
+    return video_id
+
+def download_youtube(url: str, output: Path, ffmpeg: Path, cache_root: Path | None = None) -> Path:
+    """A completion manifest is published last, outside the disposable job directory."""
+    if cache_root is None:
+        return download_youtube_uncached(url, output, ffmpeg)
+    import soundfile as sf
+    video_id = youtube_video_id(url)
+    if cache_root.is_symlink() or cache_root.is_junction():
+        raise ValueError("다운로드 보관 경로가 올바르지 않습니다.")
+    cache_root.mkdir(parents=True, exist_ok=True)
+    cache = cache_root / video_id
+    if cache.is_symlink() or cache.is_junction() or cache.resolve().parent != cache_root.resolve():
+        raise ValueError("다운로드 보관 경로가 올바르지 않습니다.")
+    def digest(file: Path) -> dict:
+        if file.is_symlink() or not file.is_file():
+            raise ValueError("다운로드 보관 파일이 올바르지 않습니다.")
+        with file.open("rb") as stream:
+            return {"bytes": file.stat().st_size, "sha256": hashlib.file_digest(stream, "sha256").hexdigest()}
+    valid = False
+    try:
+        record = json.loads((cache / "complete.json").read_text(encoding="utf-8"))
+        names = record["files"]
+        valid = record["videoId"] == video_id and {"source_audio.flac", "title.txt"} <= names.keys() and all(
+            name in {"source_audio.flac", "title.txt", "cover.jpg", "cover.png", "cover.jpeg"} and digest(cache / name) == metadata
+            for name, metadata in names.items())
+        valid = valid and sf.info(cache / "source_audio.flac").frames > 0
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError, AttributeError):
+        valid = False
+    if not valid:
+        if cache.exists(): shutil.rmtree(cache)
+        cache.mkdir()
+        audio = download_youtube_uncached(url, cache, ffmpeg)
+        if sf.info(audio).frames <= 0:
+            raise ValueError("다운로드한 음원이 비어 있습니다.")
+        names = {file.name: digest(file) for file in cache.iterdir() if file.name in {"source_audio.flac", "title.txt", "cover.jpg", "cover.png", "cover.jpeg"}}
+        temporary = cache / "complete.json.tmp"
+        temporary.write_text(json.dumps({"videoId": video_id, "files": names}, ensure_ascii=False), encoding="utf-8")
+        temporary.replace(cache / "complete.json")
+    else:
+        emit("downloading", "보관한 음원을 준비하고 있습니다.")
+    for name in names:
+        if name != "source_audio.flac": shutil.copyfile(cache / name, output / name)
+    # The native owner removes this cache only after library.json is committed.
+    (output / ".youtube-cache-id").write_text(video_id, encoding="ascii")
+    return cache / "source_audio.flac"
+
+def download_youtube_uncached(url: str, output: Path, ffmpeg: Path) -> Path:
     import yt_dlp
     emit("downloading", "유튜브 정보를 확인하고 있습니다.")
 
@@ -185,9 +247,10 @@ def main() -> int:
             if request["mode"] == "separate":
                 separate(Path(request["source"]), output, args.models, ffmpeg)
             elif request["mode"] == "youtube":
-                source_audio = download_youtube(request["source"], output, ffmpeg)
+                cache_root = Path(request["downloadCache"]) if request.get("downloadCache") else None
+                source_audio = download_youtube(request["source"], output, ffmpeg, cache_root)
                 separate(source_audio, output, args.models, ffmpeg)
-                source_audio.unlink(missing_ok=True)
+                if cache_root is None: source_audio.unlink(missing_ok=True)
             elif request["mode"] == "import":
                 import_parts(request["source"], output, request.get("allowPad", False), ffmpeg)
             else:

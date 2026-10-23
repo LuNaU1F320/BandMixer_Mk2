@@ -5,6 +5,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 RESOURCES = ROOT / "src-tauri/resources"
+subprocess.run(["node", str(ROOT / "scripts/check-patch-notes.mjs")], check=True)
 runtime = RESOURCES / "runtime"
 required = [runtime / name for name in ["python.exe", "python312.dll", "python312.zip", "python312._pth", "worker.py", "ffmpeg.exe", "ffprobe.exe", "LICENSE.txt"]]
 required += [RESOURCES / "model-manifest.json", RESOURCES / "python-packages.json", RESOURCES / "licenses/THIRD_PARTY_NOTICES.md", RESOURCES / "licenses/SoundTouch-LGPL.txt", RESOURCES / "licenses/soundtouch-2.3.3-source.tar.gz"]

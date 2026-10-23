@@ -13,6 +13,7 @@ samples = np.arange(176400, dtype=np.float64) / 44100
 signal = .1 * np.sin(2 * np.pi * 440 * samples)
 for i, data in enumerate((signal, -signal, signal, signal)):
     sf.write(OUT / f"part{i}.wav", np.column_stack((data, data)), 44100, subtype="FLOAT")
+    sf.write(OUT / f"part{i}.flac", np.column_stack((data, data)), 44100, subtype="PCM_24")
 build = max((p for p in (ROOT / "src-tauri/target/debug/build").glob("bandmixer-mk2-*/out") if (p / "playback.lib").exists()), key=lambda p: (p / "playback.lib").stat().st_mtime)
 compiler = Path("C:/Program Files/Microsoft Visual Studio/18/Community/VC/Auxiliary/Build/vcvars64.bat")
 command = f'cl /nologo /MD /EHsc /std:c++17 /utf-8 "{ROOT / "tests/native_playback.cpp"}" "{build / "playback.lib"}" "{build / "SoundTouch.lib"}" /Fe:"{OUT / "native-tests.exe"}" /Fo:"{OUT / "native-tests.obj"}" /link ole32.lib user32.lib advapi32.lib'
@@ -21,6 +22,10 @@ batch.write_text(f'@echo off\ncall "{compiler}" >nul\n{command}\nexit /b %errorl
 subprocess.run(["cmd", "/d", "/c", str(batch)], cwd=ROOT, check=True)
 shutil.copyfile(build / "SoundTouch.dll", OUT / "SoundTouch.dll")
 subprocess.run([str(OUT / "native-tests.exe"), str(OUT)], check=True)
+buffered_command = f'cl /nologo /MD /EHsc /std:c++17 /utf-8 "{ROOT / "tests/native_buffered.cpp"}" "{build / "SoundTouch.lib"}" /Fe:"{OUT / "buffered-tests.exe"}" /Fo:"{OUT / "buffered-tests.obj"}" /link ole32.lib user32.lib advapi32.lib'
+batch.write_text(f'@echo off\ncall "{compiler}" >nul\n{buffered_command}\nexit /b %errorlevel%\n', encoding="utf-8")
+subprocess.run(["cmd", "/d", "/c", str(batch)], cwd=ROOT, check=True)
+subprocess.run([str(OUT / "buffered-tests.exe"), str(OUT)], check=True)
 results = []
 for speed in (100, 75, 50):
     data = np.fromfile(OUT / f"speed{speed}.f32", dtype=np.float32).reshape(-1, 2)
