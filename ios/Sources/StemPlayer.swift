@@ -81,7 +81,7 @@ final class StemPlayer {
     private var pcmFiles: [URL] = []
     private var cache: URL?
     private var preparation: JobCancellation?
-    private var preparationTask: Task<([URL], Int64), Error>?
+    private var preparationTasks: [UUID: Task<([URL], Int64), Error>] = [:]
     private var generation = UUID()
     private var total: Int64 = 0
     private var range: Range<Int64>?
@@ -114,7 +114,7 @@ final class StemPlayer {
     }
     func stop() {
         generation = UUID(); preparation?.cancel(); preparation = nil
-        preparationTask?.cancel(); preparationTask = nil
+        for pending in preparationTasks.values { pending.cancel() }
         engine.stop(); feeder?.stop(); feeder = nil
         timePitch.auAudioUnit.reset()
         pcmFiles = []; total = 0; range = nil; endObserved = nil
@@ -123,9 +123,9 @@ final class StemPlayer {
         state = PlaybackState()
     }
     func prepareForSeparation() async {
-        let pending = preparationTask
+        let pending = Array(preparationTasks.values)
         stop()
-        _ = try? await pending?.value
+        for task in pending { _ = try? await task.value }
     }
     func load(_ files: [URL], settings: TrackSettings, master: Float, sourceFrames: Int64? = nil) async {
         stop()
@@ -141,21 +141,22 @@ final class StemPlayer {
                     for (i, file) in files.enumerated() {
                         try token.check()
                         let output = directory.appendingPathComponent("\(i).pcm")
-                        let frames = try AudioFiles.decode(file, to: output, token: token, expectedFrames: sourceFrames)
+                        let frames = try autoreleasepool { try AudioFiles.decode(file, to: output, token: token, expectedFrames: sourceFrames) }
                         guard length == nil || length == frames else { throw AppFailure("파트별 길이가 다릅니다.") }
                         length = frames; outputs.append(output)
                     }
                     try token.check(); return (outputs, length!)
                 } catch { try? FileManager.default.removeItem(at: directory); throw error }
             }
-            preparationTask = pending
+            preparationTasks[version] = pending
+            defer { preparationTasks.removeValue(forKey: version) }
             let result = try await pending.value
             guard version == generation else { try? FileManager.default.removeItem(at: directory); return }
-            pcmFiles = result.0; total = result.1; cache = directory; preparation = nil; preparationTask = nil
+            pcmFiles = result.0; total = result.1; cache = directory; preparation = nil
             state.duration = Double(total) / 44100; state.ready = true
             try rebuild(at: 0); apply(settings, master: master)
         } catch {
-            if version == generation { state.error = error.localizedDescription; state.ready = false; preparation = nil; preparationTask = nil }
+            if version == generation { state.error = error.localizedDescription; state.ready = false; preparation = nil }
         }
     }
     private func rebuild(at frame: Int64) throws {

@@ -39,7 +39,14 @@ enum SeparationWorker {
             let reader = try FileHandle(forReadingFrom: url); defer { try? reader.close() }
             guard FileManager.default.createFile(atPath: input.path, contents: nil) else { throw AppFailure("원곡을 준비할 수 없습니다.") }
             let writer = try FileHandle(forWritingTo: input); defer { try? writer.close() }
-            while let data = try reader.read(upToCount: 65536), !data.isEmpty { try token.check(); try writer.write(contentsOf: data) }
+            while true {
+                try token.check()
+                let copied = try autoreleasepool { () throws -> Int in
+                    let data = try reader.read(upToCount: 65536) ?? Data()
+                    try writer.write(contentsOf: data); return data.count
+                }
+                if copied == 0 { break }
+            }
             try writer.synchronize()
             title = url.deletingPathExtension().lastPathComponent
         case .youtube(let url):
@@ -47,11 +54,11 @@ enum SeparationWorker {
         }
         let downloadMs = Date().timeIntervalSince(downloadStarted) * 1000
         report("loading", "음원 분리 준비 중", 0.05)
-        try token.check(); let model = try AudioFiles.verifyModel()
+        try token.check(); let model = try autoreleasepool { try AudioFiles.verifyModel() }
         report("decoding", "음원 처리 중", 0.08)
         let decoded = staging.appendingPathComponent("decoded.pcm")
         let decodeStarted = Date()
-        let frames = try AudioFiles.decode(input, to: decoded, token: token)
+        let frames = try autoreleasepool { try AudioFiles.decode(input, to: decoded, token: token) }
         let decodeMs = Date().timeIntervalSince(decodeStarted) * 1000
         let resume = SeparationResumeCache(root: resumeRoot ?? staging.appendingPathComponent("resume"))
         let metadata = Bundle.main.resourceURL!.appendingPathComponent("models/model.json")

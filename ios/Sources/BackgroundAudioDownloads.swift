@@ -61,13 +61,15 @@ final class BackgroundAudioDownloads: NSObject, URLSessionDownloadDelegate, @unc
                   progress: @escaping @Sendable (String, String, Double?) -> Void) async throws {
         try token.check()
         guard url.scheme?.lowercased() == "https" else { throw AppFailure("안전한 다운로드 주소가 아닙니다.") }
-        let directory = try cache.transferDirectory(id)
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 lock.lock()
                 guard waiters[id] == nil else { lock.unlock(); continuation.resume(throwing: AppFailure("이미 다운로드 중입니다.")); return }
                 guard !BandMixerIsCancelled(token.handle) else { lock.unlock(); continuation.resume(throwing: CancellationError()); return }
                 guard discardCounts[id] == nil else { lock.unlock(); continuation.resume(throwing: AppFailure("이전 다운로드를 정리하고 있습니다.")); return }
+                let directory: URL
+                do { directory = try cache.transferDirectory(id) }
+                catch { lock.unlock(); continuation.resume(throwing: error); return }
                 let waiter = Waiter(continuation: continuation, progress: progress)
                 waiters[id] = waiter; lock.unlock()
                 session.getAllTasks { [self] tasks in
