@@ -133,6 +133,38 @@ class YouTubeRecoveryTest {
         assertArrayEquals(byteArrayOf(1, 2, 3, 4, 5, 6), target.readBytes())
         assertTrue(connections.all { it.closed })
     } }
+    @Test fun verifiedPartialSurvivesCancellationAndResumesOnNextInvocation() = withTarget { target -> runBlocking {
+        val metadata = File(target.parentFile, "partial.json")
+        var firstRead = true
+        val body = object : InputStream() {
+            override fun read(): Int = error("bulk only")
+            override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
+                if (!firstRead) throw CancellationException("system interruption")
+                firstRead = false; bytes[offset] = 1; bytes[offset + 1] = 2; return 2
+            }
+        }
+        try {
+            YouTubeDownloader().downloadAudio(address, target, { _, _, _ -> }, metadata) { _, _ ->
+                Connection(body, size = 6, headers = mapOf("ETag" to "\"v1\""))
+            }
+            fail("expected cancellation")
+        } catch (_: CancellationException) { }
+        assertTrue(metadata.isFile); assertArrayEquals(byteArrayOf(1, 2), target.readBytes())
+        val second = Connection(ByteArrayInputStream(byteArrayOf(3, 4, 5, 6)), 206, 4,
+            mapOf("Content-Range" to "bytes 2-5/6", "ETag" to "\"v1\""))
+        YouTubeDownloader().downloadAudio(address, target, { _, _, _ -> }, metadata) { _, _ -> second }
+        assertEquals("bytes=2-", second.getRequestProperty("Range"))
+        assertEquals("\"v1\"", second.getRequestProperty("If-Range"))
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4, 5, 6), target.readBytes()); assertFalse(metadata.exists())
+    } }
+    @Test fun completedDownloadAndCoverBypassNetworkExtraction() = withTarget { target -> runBlocking {
+        val dir = requireNotNull(target.parentFile)
+        File(dir, "source_audio.download").writeBytes(byteArrayOf(1, 2, 3))
+        File(dir, "cover.jpg").writeBytes(byteArrayOf(4))
+        File(dir, "completed.json").writeText("""{"title":"cached title","bytes":3}""")
+        val result = YouTubeDownloader().download("jNQXAC9IVRw", dir) { _, _, _ -> fail("cached source should not extract/download again") }
+        assertEquals("cached title", result.title); assertEquals(3, result.audioFile.length().toInt())
+    } }
     @Test fun fullResponseToRangeRequestReplacesRatherThanAppends() = withTarget { target -> runBlocking {
         val connections = listOf(
             Connection(partialBody(), size = 6, headers = mapOf("ETag" to "\"v1\"")),

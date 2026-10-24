@@ -24,11 +24,17 @@ data class Track(
 
 data class AacAlignment(val delayFrames: Int, val paddingFrames: Int, val sourceFrames: Long)
 
+data class YouTubeQueueItem(val id: String, val url: String, var title: String = url,
+    var state: String = "waiting", var detail: String = "")
+data class YouTubeQueueSnapshot(val items: List<YouTubeQueueItem> = emptyList(),
+    val paused: Boolean = false, val canAdd: Boolean = true)
+
 data class JobStatus(
     @SerializedName("active") var active: Boolean = false,
     @SerializedName("stage") var stage: String = "",
     @SerializedName("detail") var detail: String = "",
-    @SerializedName("progress") var progress: Float? = null
+    @SerializedName("progress") var progress: Float? = null,
+    @SerializedName("queue") val queue: YouTubeQueueSnapshot? = null
 )
 
 data class LibraryData(

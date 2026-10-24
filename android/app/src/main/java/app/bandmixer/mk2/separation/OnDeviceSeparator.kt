@@ -5,7 +5,9 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.content.Context
 import app.bandmixer.mk2.audio.AudioPcm
-import app.bandmixer.mk2.audio.FlacEncoder
+import app.bandmixer.mk2.audio.AacEncoder
+import app.bandmixer.mk2.library.AacAlignment
+import kotlinx.coroutines.*
 import app.bandmixer.mk2.audio.PcmMath
 import app.bandmixer.mk2.audio.StemOverlapAdd
 import app.bandmixer.mk2.audio.ScnetSpectrum
@@ -18,17 +20,31 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
 
-class OnDeviceSeparator(private val context: Context) {
-    data class Result(val files: List<File>, val frames: Long, val timingsMs: Map<String, Long>)
+class OnDeviceSeparator(private val context: Context,
+    private val resumeRoot: File = File(context.noBackupFilesDir, "separation-resume")) {
+    data class Result(val files: List<File>, val frames: Long, val timingsMs: Map<String, Long>, val aac: List<AacAlignment>)
 
     suspend fun separate(sourceFile: File, outputDir: File,
-        onProgress: (String, String, Float?) -> Unit): Result {
+        onProgress: (String, String, Float?) -> Unit): Result = separate(sourceFile, outputDir, java.util.UUID.randomUUID().toString(), onProgress)
+
+    suspend fun separate(sourceFile: File, outputDir: File, owner: String,
+        onProgress: (String, String, Float?) -> Unit): Result = separateCore(sourceFile, outputDir, owner, true, onProgress)
+
+    internal suspend fun separatePcm(sourceFile: File, outputDir: File, owner: String,
+        onProgress: (String, String, Float?) -> Unit): Result = separateCore(sourceFile, outputDir, owner, false, onProgress)
+
+    private suspend fun separateCore(sourceFile: File, outputDir: File, owner: String, encodeAac: Boolean,
+        onProgress: (String, String, Float?) -> Unit): Result = coroutineScope {
         check(outputDir.isDirectory || outputDir.mkdirs())
         val work = File(outputDir, ".separating").apply { check(mkdirs()) }
         val cancel = currentCoroutineContext()
         val completed = mutableListOf<File>()
         val timings = linkedMapOf<String, Long>()
         val started = System.nanoTime()
+        val runOptions = OrtSession.RunOptions()
+        val terminate = launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+            try { awaitCancellation() } finally { runOptions.setTerminate(true) }
+        }
         var inferenceNanos = 0L
         var synthesisNanos = 0L
         var preparationNanos = 0L
@@ -65,11 +81,20 @@ class OnDeviceSeparator(private val context: Context) {
             val decodeStarted = System.nanoTime()
             val frames = AudioPcm.decode(sourceFile, source)
             timings["decodeMs"] = (System.nanoTime() - decodeStarted) / 1_000_000
-            val stemPcm = PcmMath.STEMS.map { File(work, "$it.pcm") }
-            val outputs = stemPcm.map { it.outputStream().buffered(65536) }
+            val resume = SeparationResumeCache(resumeRoot)
+            var offset = resume.prepare(source, context.assets.open("models/model.json").use { it.readBytes() }, owner) { cancel.ensureActive() }
+            val stemPcm = resume.pcm
+            val outputs = stemPcm.map { java.io.FileOutputStream(it, true) }
+            if (offset > 0) onProgress("resuming", "이전 작업에서 이어서 음원을 분리합니다.", 0.1f + 0.7f * offset / frames)
             try {
                 OrtSession.SessionOptions().use { options ->
-                    options.setIntraOpNumThreads(4); options.setInterOpNumThreads(1)
+                    val protection = SeparationDiagnostics.protectsMemory(context)
+                    options.setIntraOpNumThreads(if (protection) 2 else 4); options.setInterOpNumThreads(1)
+                    if (protection) {
+                        options.setCPUArenaAllocator(false); options.setMemoryPatternOptimization(false)
+                        options.addConfigEntry("session.intra_op.allow_spinning", "0")
+                        options.addConfigEntry("session.inter_op.allow_spinning", "0")
+                    }
                     val env = OrtEnvironment.getEnvironment()
                     val sessionStarted = System.nanoTime()
                     env.createSession(model.absolutePath, options).use { session ->
@@ -77,7 +102,9 @@ class OnDeviceSeparator(private val context: Context) {
                         val shape = (session.inputInfo["mix_spec"]?.info as? ai.onnxruntime.TensorInfo)?.shape
                         require(shape?.contentEquals(longArrayOf(1, 4, ScnetSpectrum.BINS.toLong(), ScnetSpectrum.FRAMES.toLong())) == true) { "분리 모델 입력 규격이 다릅니다." }
                         val n = PcmMath.SEGMENT
-                        val synthesis = StemOverlapAdd()
+                        var synthesis = StemOverlapAdd()
+                        var recoveringOverlap = offset > 0 && offset < frames && !resume.restore(synthesis)
+                        if (recoveringOverlap) synthesis = StemOverlapAdd()
                         val spectral = ScnetSpectrum()
                         val input = FloatArray(2 * n)
                         val inputBuffer = ByteBuffer.allocateDirect(ScnetSpectrum.INPUT_FLOATS * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
@@ -92,7 +119,7 @@ class OnDeviceSeparator(private val context: Context) {
                                 val feeds = mapOf("mix_spec" to inputTensor)
                                 val pinnedOutputs = mapOf("stems_spec" to outputTensor)
                                 RandomAccessFile(source, "r").use { reader ->
-                                    var offset = 0L
+                                    if (recoveringOverlap) offset -= PcmMath.STRIDE
                                     while (offset < frames) {
                                         cancel.ensureActive()
                                         val length = minOf(n.toLong(), frames - offset).toInt()
@@ -106,18 +133,23 @@ class OnDeviceSeparator(private val context: Context) {
                                         preparationNanos += System.nanoTime() - preparationStarted
                                         val inferenceStarted = System.nanoTime()
                                         if (normalization.std != 0f || normalization.mean != 0f) {
-                                            session.run(feeds, pinnedOutputs).use { }
+                                            session.run(feeds, emptySet(), pinnedOutputs, runOptions).use { }
                                         }
                                         inferenceNanos += System.nanoTime() - inferenceStarted
                                         cancel.ensureActive()
                                         val synthesisStarted = System.nanoTime()
                                         synthesis.add(spectral.inverse(outputBuffer, normalization), length)
                                         val count = minOf(PcmMath.STRIDE, length)
-                                        for (stem in 0..3) {
+                                        val hashes = mutableListOf<String>()
+                                        if (!recoveringOverlap) for (stem in 0..3) {
                                             synthesis.write(stem, count, writeBuffer)
                                             outputs[stem].write(writeBuffer.array(), 0, count * 4)
+                                            outputs[stem].fd.sync()
+                                            hashes += SeparationResumeCache.hash(writeBuffer.array(), count * 4)
                                         }
                                         synthesis.advance(count)
+                                        if (!recoveringOverlap) resume.commit(offset + count, count, hashes, synthesis)
+                                        recoveringOverlap = false
                                         synthesisNanos += System.nanoTime() - synthesisStarted
                                         offset += count
                                         onProgress("separating", "SCNet 4파트 분리 중 (${offset * 100 / frames}%)", 0.1f + 0.7f * offset / frames)
@@ -131,22 +163,33 @@ class OnDeviceSeparator(private val context: Context) {
             timings["inputPreparationMs"] = preparationNanos / 1_000_000
             timings["inferenceMs"] = inferenceNanos / 1_000_000
             timings["synthesisMs"] = synthesisNanos / 1_000_000
-            val flacStarted = System.nanoTime()
+            if (!encodeAac) return@coroutineScope Result(stemPcm, frames, timings.toMap(), emptyList())
+            val encodingStarted = System.nanoTime()
+            val alignments = mutableListOf<AacAlignment>()
+            val verification = File(work, "verify.pcm")
             for (i in 0..3) {
                 cancel.ensureActive()
-                val target = File(outputDir, "${PcmMath.STEMS[i]}.flac")
+                val target = File(outputDir, "${PcmMath.STEMS[i]}.m4a")
                 check(!target.exists()) { "동일한 파트 파일이 이미 존재합니다." }
                 completed.add(target)
-                onProgress("writing", "FLAC 저장 중: ${PcmMath.STEMS[i]}", 0.8f + i * 0.05f)
-                FlacEncoder.encode(stemPcm[i], target)
-                FlacEncoder.validateFormat(target, frames)
+                onProgress("writing", "음원 저장 중", 0.8f + i * 0.05f)
+                val alignment = AacEncoder.encode(stemPcm[i], target) {
+                    onProgress("writing", "음원 저장 중", 0.8f + (i + it * 0.9f) * 0.05f)
+                }
+                require(AudioPcm.decode(target, verification, alignment) == frames)
+                verification.delete(); alignments += alignment
             }
-            timings["flacMs"] = (System.nanoTime() - flacStarted) / 1_000_000
+            timings["aacMs"] = (System.nanoTime() - encodingStarted) / 1_000_000
             timings["separationTotalMs"] = (System.nanoTime() - started) / 1_000_000
-            return Result(completed.toList(), frames, timings.toMap())
+            Result(completed.toList(), frames, timings.toMap(), alignments)
         } catch (e: Exception) {
             completed.forEach { it.delete() }
+            cancel.ensureActive()
             throw e
-        } finally { work.deleteRecursively() }
+        } finally {
+            withContext(NonCancellable) { terminate.cancelAndJoin() }
+            runOptions.close()
+            work.deleteRecursively()
+        }
     }
 }

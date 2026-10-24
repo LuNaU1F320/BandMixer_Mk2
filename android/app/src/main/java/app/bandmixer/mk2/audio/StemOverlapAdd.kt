@@ -2,6 +2,8 @@ package app.bandmixer.mk2.audio
 
 import java.nio.ByteBuffer
 import java.nio.FloatBuffer
+import java.io.DataInputStream
+import java.io.DataOutputStream
 
 /** Fixed-model overlap synthesis; arrays and weights live for one song, not one chunk. */
 internal class StemOverlapAdd {
@@ -39,5 +41,17 @@ internal class StemOverlapAdd {
         }
         System.arraycopy(weights, count, weights, 0, n - count)
         java.util.Arrays.fill(weights, n - count, n, 0f)
+    }
+
+    fun save(output: DataOutputStream) {
+        val tail = n - PcmMath.STRIDE
+        for (i in 0 until tail) output.writeFloat(weights[i])
+        for (stem in sums) for (samples in stem) for (i in 0 until tail) output.writeFloat(samples[i])
+    }
+
+    fun restore(input: DataInputStream) {
+        val tail = n - PcmMath.STRIDE
+        for (i in 0 until tail) weights[i] = input.readFloat().also { require(it.isFinite()) }
+        for (stem in sums) for (samples in stem) for (i in 0 until tail) samples[i] = input.readFloat().also { require(it.isFinite()) }
     }
 }

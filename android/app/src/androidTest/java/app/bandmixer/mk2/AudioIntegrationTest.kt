@@ -99,12 +99,13 @@ class AudioIntegrationTest {
             val assets = InstrumentationRegistry.getInstrumentation().context.assets
             val wav = File(dir, "input.wav")
             assets.open("reference/input.wav").use { input -> wav.outputStream().use { input.copyTo(it) } }
-            val result = OnDeviceSeparator(context).separate(wav, File(dir, "stems")) { _, _, _ -> }
+            val owner = UUID.randomUUID().toString()
+            val result = OnDeviceSeparator(context, File(dir, "resume")).separatePcm(wav, File(dir, "stems"), owner) { _, _, _ -> }
             assertEquals(44100L, result.frames)
-            assertEquals(listOf("vocals.flac", "drums.flac", "bass.flac", "other.flac"), result.files.map { it.name })
+            assertEquals(listOf("0.pcm", "1.pcm", "2.pcm", "3.pcm"), result.files.map { it.name })
             val hashes = result.files.mapIndexed { i, file ->
-                val pcm = File(dir, "$i.pcm")
-                assertEquals(44100L, AudioPcm.decode(file, pcm))
+                val pcm = file
+                assertEquals(44100L * 4, pcm.length())
                 val actual = ByteBuffer.wrap(pcm.readBytes()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
                 val expected = assets.open("reference/${PcmMath.STEMS[i]}.pcm").use { input ->
                     ByteBuffer.wrap(input.readBytes()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()

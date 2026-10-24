@@ -115,6 +115,17 @@ class YouTubeDownloader {
     }
     suspend fun download(videoUrl: String, outputDir: File, onProgress: (String, String, Float?) -> Unit): DownloadResult = withContext(Dispatchers.IO) {
         val id = extractVideoId(videoUrl) ?: throw IllegalArgumentException("올바른 유튜브 영상 링크가 아닙니다.")
+        check(outputDir.isDirectory || outputDir.mkdirs())
+        val completed = File(outputDir, "completed.json")
+        val cached = File(outputDir, "source_audio.download")
+        if (completed.isFile && cached.isFile) {
+            val metadata = runCatching { com.google.gson.JsonParser.parseString(completed.readText()).asJsonObject }.getOrNull()
+            if (metadata != null && metadata["bytes"].asLong == cached.length() && cached.length() > 0) {
+                prepareArtwork(id, outputDir)
+                return@withContext DownloadResult(cached, metadata["title"].asString)
+            }
+            completed.delete()
+        }
         ensureInitialized()
         onProgress("downloading", "유튜브 음원 정보를 확인하고 있습니다.", null)
         val info = try { runInterruptible { StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id") } }
@@ -127,47 +138,62 @@ class YouTubeDownloader {
         check(outputDir.isDirectory || outputDir.mkdirs())
         val target = File(outputDir, "source_audio.download")
         try {
-            downloadAudio(stream.content, target, onProgress)
-            // A thumbnail failure must not discard a successfully downloaded audio file.
-            val thumbnail = info.thumbnails.lastOrNull()?.url
-            if (thumbnail != null) {
-                val cover = File(outputDir, "cover.jpg.tmp")
-                try {
-                    val image = connect(thumbnail)
-                    try {
-                        if (image.responseCode == 200 && image.contentType.orEmpty().startsWith("image/")) {
-                            image.inputStream.use { input -> cover.outputStream().use { output ->
-                                val bytes = ByteArray(16384)
-                                var size = 0
-                                while (true) {
-                                    currentCoroutineContext().ensureActive()
-                                    val count = input.read(bytes)
-                                    if (count < 0) break
-                                    size += count
-                                    check(size <= 5 * 1024 * 1024)
-                                    output.write(bytes, 0, count)
-                                }
-                            } }
-                            if (cover.length() > 0) cover.renameTo(File(outputDir, "cover.jpg"))
-                        }
-                    } finally { image.disconnect() }
-                } catch (e: CancellationException) { throw e }
-                catch (_: Exception) { /* Cover art is optional. */ }
-                finally { cover.delete() }
-            }
+            downloadAudio(stream.content, target, onProgress, resumeMetadata = File(outputDir, "partial.json"))
+            currentCoroutineContext().ensureActive()
+            val title = info.name.ifBlank { "YouTube $id" }
+            val metadata = File(outputDir, "completed.json.tmp")
+            metadata.writeText(com.google.gson.Gson().toJson(mapOf("title" to title, "bytes" to target.length())))
+            check(metadata.renameTo(completed))
+            prepareArtwork(id, outputDir, info.thumbnails.lastOrNull()?.url)
             DownloadResult(target, info.name.ifBlank { "YouTube $id" })
-        } catch (e: Exception) { target.delete(); throw e }
+        } catch (e: Exception) {
+            if (!completed.isFile && !File(outputDir, "partial.json").isFile) target.delete()
+            throw e
+        }
+    }
+
+    internal suspend fun prepareArtwork(id: String, outputDir: File, thumbnail: String? = null) {
+        require(id.matches(Regex("[A-Za-z0-9_-]{11}")))
+        if (File(outputDir, "cover.jpg").isFile) return
+        val cover = File(outputDir, "cover.jpg.tmp")
+        try {
+            val image = connect(thumbnail ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg")
+            try {
+                if (image.responseCode == 200 && image.contentType.orEmpty().startsWith("image/")) {
+                    image.inputStream.use { input -> cover.outputStream().use { output ->
+                        val bytes = ByteArray(16384); var size = 0
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val n = input.read(bytes); if (n < 0) break
+                            size += n; check(size <= 5 * 1024 * 1024); output.write(bytes, 0, n)
+                        }
+                    } }
+                    currentCoroutineContext().ensureActive()
+                    if (cover.length() > 0) check(cover.renameTo(File(outputDir, "cover.jpg")))
+                }
+            } finally { image.disconnect() }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { /* Artwork failure does not discard completed audio. */ }
+        finally { cover.delete() }
     }
 
     internal suspend fun downloadAudio(
         url: String,
         target: File,
         onProgress: (String, String, Float?) -> Unit,
+        resumeMetadata: File? = null,
         openConnection: (String, Boolean) -> HttpURLConnection = { address, fresh -> connect(address, fresh) }
     ) {
         var totalLength = -1L
         var validator: String? = null
-        target.delete()
+        if (resumeMetadata?.isFile == true && target.isFile) {
+            runCatching {
+                val saved = com.google.gson.JsonParser.parseString(resumeMetadata.readText()).asJsonObject
+                val total = saved["total"].asLong; val entity = saved["validator"].asString
+                require(total > 0 && target.length() in 1 until total && entity.isNotBlank())
+                totalLength = total; validator = entity
+            }.onFailure { target.delete(); resumeMetadata.delete() }
+        } else target.delete()
         try {
             for (attempt in 0..2) {
                 currentCoroutineContext().ensureActive()
@@ -206,6 +232,14 @@ class YouTubeDownloader {
                         validator = null; target.delete()
                         throw EOFException("서버에서 이어받기를 거부해 처음부터 다시 받습니다.")
                     } else throw HttpStatusException(code)
+                    if (resumeMetadata != null && totalLength > 0 && validator != null) {
+                        val temp = File(resumeMetadata.parentFile, "${resumeMetadata.name}.tmp")
+                        java.io.FileOutputStream(temp).use { file ->
+                            file.write(com.google.gson.Gson().toJson(mapOf("total" to totalLength, "validator" to validator)).toByteArray())
+                            file.fd.sync()
+                        }
+                        java.nio.file.Files.move(temp.toPath(), resumeMetadata.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                    }
                     val type = connection.contentType.orEmpty().lowercase()
                     check(!type.contains("text/") && !type.contains("json")) { "음원 대신 오류 응답을 받았습니다: $type" }
                     var downloaded = offset
@@ -227,6 +261,7 @@ class YouTubeDownloader {
                     if (downloaded <= 0 || (totalLength >= 0 && downloaded != totalLength)) {
                         throw EOFException("음원 수신 불완전: $downloaded / $totalLength bytes")
                     }
+                    resumeMetadata?.delete()
                     return
                 } catch (e: IOException) {
                     currentCoroutineContext().ensureActive()
@@ -239,7 +274,8 @@ class YouTubeDownloader {
                 delay(500L * (attempt + 1))
             }
         } catch (e: Exception) {
-            target.delete()
+            val canResume = resumeMetadata != null && resumeMetadata.isFile && validator != null && totalLength > 0 && target.length() in 1 until totalLength
+            if (!canResume) { target.delete(); resumeMetadata?.delete() }
             throw e
         }
     }
