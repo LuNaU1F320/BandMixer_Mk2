@@ -11,12 +11,13 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import app.bandmixer.mk2.library.AacAlignment
 
 /** All consumers use interleaved little-endian stereo PCM16 at 44100 Hz on disk. */
 // 24/32-bit constants are only used to interpret bytes here, never passed to older platform APIs.
 @SuppressLint("InlinedApi")
 object AudioPcm {
-    suspend fun decode(source: File, destination: File): Long {
+    suspend fun decode(source: File, destination: File, alignment: AacAlignment? = null): Long {
         val cancel = currentCoroutineContext()
         destination.outputStream().buffered().use { output ->
             val sink = StereoSink { bytes, count -> output.write(bytes, 0, count) }
@@ -39,6 +40,10 @@ object AudioPcm {
                     } ?: error("오디오 트랙이 없습니다: ${source.name}")
                     extractor.selectTrack(index)
                     val inputFormat = extractor.getTrackFormat(index)
+                    if (alignment != null) {
+                        inputFormat.setInteger(MediaFormat.KEY_ENCODER_DELAY, 0)
+                        inputFormat.setInteger(MediaFormat.KEY_ENCODER_PADDING, 0)
+                    }
                     val mime = inputFormat.getString(MediaFormat.KEY_MIME)!!
                     // Some Android FLAC extractors already return decoded PCM. Do not send that
                     // through a second codec or let a raw codec replace its PCM format metadata.
@@ -121,6 +126,25 @@ object AudioPcm {
             sink.finish()
         }
         check(destination.length() > 0 && destination.length() % 4 == 0L) { "디코딩된 음원이 비어 있거나 손상되었습니다." }
+        if (alignment != null) {
+            require(alignment.delayFrames >= 0 && alignment.sourceFrames > 0)
+            val offset = alignment.delayFrames.toLong() * 4
+            val size = alignment.sourceFrames * 4
+            require(destination.length() == offset + size + alignment.paddingFrames.toLong() * 4) {
+                "AAC 파트의 지연·길이가 일치하지 않습니다."
+            }
+            RandomAccessFile(destination, "rw").use { file ->
+                val bytes = ByteArray(65536)
+                var copied = 0L
+                while (copied < size) {
+                    cancel.ensureActive()
+                    val count = minOf(bytes.size.toLong(), size - copied).toInt()
+                    file.seek(offset + copied); file.readFully(bytes, 0, count)
+                    file.seek(copied); file.write(bytes, 0, count); copied += count
+                }
+                file.setLength(size)
+            }
+        }
         return destination.length() / 4
     }
 

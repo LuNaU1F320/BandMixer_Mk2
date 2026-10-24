@@ -16,6 +16,7 @@ object LibraryFlacConversion {
         requireNotNull(store.getTrack(id)) { "곡이 없습니다." }
         val originals = PcmMath.STEMS.map { store.getStemFile(id, it) }
         if (originals.all { it.extension.equals("flac", true) }) return
+        require(originals.all { it.extension.lowercase() in listOf("wav", "flac") }) { "WAV 곡만 FLAC으로 변환할 수 있습니다." }
         require(originals.all { it.isFile }) { "파트 파일이 없습니다." }
         val token = UUID.randomUUID().toString()
         val work = File(context.cacheDir, "convert-$token").apply { check(mkdirs()) }

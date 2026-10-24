@@ -61,12 +61,14 @@ class TrackManager private constructor(context: Context) {
     }
     @Synchronized fun updateFourthLabel(id: String, label: String): Boolean = update(id) { it.fourthLabel = label.trim() }
 
-    @Synchronized fun addTrack(title: String, duration: Double, files: List<File>, trackId: String): Track {
+    @Synchronized fun addTrack(title: String, duration: Double, files: List<File>, trackId: String,
+        sourceFrames: Long? = null, aac: List<AacAlignment>? = null): Track {
         getTrack(trackId)?.let { return it }
         require(files.size == 4 && files.all { it.isFile && it.length() > 42 })
         val paths = files.map { relative(it) }
         val cover = File(rootDir, "$trackId/cover.jpg")
-        val track = Track(trackId, title, paths, cover = if (cover.isFile) relative(cover) else null, duration = duration)
+        val track = Track(trackId, title, paths, cover = if (cover.isFile) relative(cover) else null,
+            duration = duration, sourceFrames = sourceFrames, aac = aac)
         commit(snapshot().apply { tracks.add(track); selectedId = trackId })
         return track
     }

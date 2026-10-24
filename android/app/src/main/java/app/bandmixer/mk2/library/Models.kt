@@ -17,8 +17,12 @@ data class Track(
     @SerializedName("fourthLabel") var fourthLabel: String = "other",
     @SerializedName("cover") var cover: String? = null,
     @SerializedName("duration") var duration: Double = 0.0,
-    @SerializedName("settings") var settings: Settings = Settings()
+    @SerializedName("settings") var settings: Settings = Settings(),
+    @SerializedName("sourceFrames") val sourceFrames: Long? = null,
+    @SerializedName("aac") val aac: List<AacAlignment>? = null
 )
+
+data class AacAlignment(val delayFrames: Int, val paddingFrames: Int, val sourceFrames: Long)
 
 data class JobStatus(
     @SerializedName("active") var active: Boolean = false,

@@ -6,6 +6,7 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.PlaybackParams
 import app.bandmixer.mk2.library.Settings
+import app.bandmixer.mk2.library.AacAlignment
 import kotlinx.coroutines.*
 import java.io.File
 import java.io.RandomAccessFile
@@ -14,7 +15,8 @@ import java.nio.ByteOrder
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 
-class MultiTrackPlayer(private val context: Context) {
+class MultiTrackPlayer(context: Context) {
+    private val cacheRoot = context.applicationContext.cacheDir
     private val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val scope = CoroutineScope(dispatcher + SupervisorJob())
     private val generation = AtomicLong()
@@ -24,6 +26,11 @@ class MultiTrackPlayer(private val context: Context) {
     private var audio: AudioTrack? = null
     private var cache: File? = null
     private var inputs = emptyList<RandomAccessFile>()
+    private data class WrittenSpan(val outputStart: Long, val sourceStart: Long, val frames: Int)
+    private val writtenSpans = ArrayDeque<WrittenSpan>()
+    private var outputFrames = 0L
+    @Volatile private var presentedFrame = 0L
+    @Volatile var blockedForSeparation = false
     @Volatile private var frame = 0L
     @Volatile private var totalFrames = 0L
     @Volatile var ready = false
@@ -39,8 +46,18 @@ class MultiTrackPlayer(private val context: Context) {
     @Volatile var muted = booleanArrayOf(false, false, false, false)
     val isCountingIn = false
     var onStateChanged: ((Double, Double, Boolean) -> Unit)? = null
+    var onTransportStateChanged: (() -> Unit)? = null
 
-    private fun report() { onStateChanged?.invoke(getPosition(), getDuration(), isPlaying) }
+    private fun report() {
+        val head = audio?.playbackHeadPosition?.toLong()?.and(0xffffffffL)
+        if (head != null && writtenSpans.isNotEmpty()) {
+            while (writtenSpans.size > 1 && writtenSpans.first().outputStart + writtenSpans.first().frames <= head) writtenSpans.removeFirst()
+            val span = writtenSpans.first()
+            presentedFrame = (span.sourceStart + (head - span.outputStart).coerceIn(0, span.frames.toLong())).coerceIn(0, totalFrames)
+        }
+        onStateChanged?.invoke(getPosition(), getDuration(), isPlaying)
+        onTransportStateChanged?.invoke()
+    }
     private fun command(block: suspend CoroutineScope.() -> Unit): Job = scope.launch {
         try { block() }
         catch (e: CancellationException) { throw e }
@@ -57,22 +74,24 @@ class MultiTrackPlayer(private val context: Context) {
         inputs.forEach { it.close() }; inputs = emptyList()
         cache?.deleteRecursively(); cache = null
         frame = 0; totalFrames = 0
+        presentedFrame = 0; outputFrames = 0; writtenSpans.clear()
         loopRange = null
     }
-    fun loadStems(files: List<File?>) {
+    fun loadStems(files: List<File?>, alignments: List<AacAlignment>? = null) {
+        if (blockedForSeparation) return
         val version = generation.incrementAndGet()
         ready = false; error = null
         preparing?.cancel()
         preparing = command {
             playbackJob?.cancelAndJoin()
             clear(); report()
-            val directory = File(context.cacheDir, "playback-${java.util.UUID.randomUUID()}").apply { check(mkdirs()) }
+            val directory = File(cacheRoot, "playback-${java.util.UUID.randomUUID()}").apply { check(mkdirs()) }
             try {
                 require(files.size == 4 && files.all { it?.isFile == true }) { "분리된 파트 파일이 없습니다." }
                 var frames = -1L
                 val decoded = files.mapIndexed { i, file ->
                     val target = File(directory, "$i.pcm")
-                    val count = AudioPcm.decode(file!!, target)
+                    val count = AudioPcm.decode(file!!, target, alignments?.getOrNull(i))
                     require(frames < 0 || frames == count) { "파트별 음원 길이가 일치하지 않습니다." }
                     frames = count
                     target
@@ -127,7 +146,7 @@ class MultiTrackPlayer(private val context: Context) {
         }
     }
     fun play() { command {
-        if (!ready || isPlaying) return@command
+        if (!ready || isPlaying || blockedForSeparation) return@command
         if (frame >= totalFrames) frame = 0
         isPlaying = true
         val track = audio ?: return@command
@@ -167,6 +186,10 @@ class MultiTrackPlayer(private val context: Context) {
                         ensureActive()
                         val n = track.write(mix, written, count * 2 - written, AudioTrack.WRITE_NON_BLOCKING)
                         check(n >= 0) { "오디오 출력 오류: $n" }
+                        if (n > 0) {
+                            writtenSpans.addLast(WrittenSpan(outputFrames, frame, n / 2))
+                            outputFrames += n / 2
+                        }
                         written += n
                         frame += n / 2
                         if (written < count * 2) delay(3)
@@ -188,17 +211,23 @@ class MultiTrackPlayer(private val context: Context) {
         generation.incrementAndGet(); ready = false; preparing?.cancel()
         command { playbackJob?.cancelAndJoin(); clear(); report() }
     }
+    suspend fun stopAndJoin() {
+        generation.incrementAndGet(); ready = false
+        preparing?.cancelAndJoin()
+        command { playbackJob?.cancelAndJoin(); clear(); report() }.join()
+    }
     fun seek(seconds: Double) { command {
         if (!ready || !seconds.isFinite()) return@command
         val resume = isPlaying
         playbackJob?.cancelAndJoin(); playbackJob = null
         audio?.pause(); audio?.flush()
         frame = (seconds * PcmMath.RATE).toLong().coerceIn(0, totalFrames)
+        presentedFrame = frame; outputFrames = 0; writtenSpans.clear()
         loopRange?.let { frame = it.position(frame) }
         report()
         if (resume) play()
     } }
-    fun getPosition(): Double = frame.toDouble() / PcmMath.RATE
+    fun getPosition(): Double = presentedFrame.toDouble() / PcmMath.RATE
     fun getDuration(): Double = totalFrames.toDouble() / PcmMath.RATE
     fun release() {
         generation.incrementAndGet(); preparing?.cancel(); onStateChanged = null
