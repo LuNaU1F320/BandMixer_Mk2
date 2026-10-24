@@ -3,19 +3,24 @@ use std::{fs, path::{Path, PathBuf}};
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Settings { pub gains: [f32; 4], pub muted: [bool; 4], pub speed: f32, pub looping: bool, pub bpm: Option<u16> }
+pub struct Settings { pub gains: Vec<f32>, pub muted: Vec<bool>, pub speed: f32, pub looping: bool, pub bpm: Option<u16> }
 impl Default for Settings {
-    fn default() -> Self { Self { gains: [1.0; 4], muted: [false; 4], speed: 1.0, looping: false, bpm: None } }
+    fn default() -> Self { Self { gains: vec![1.0; 4], muted: vec![false; 4], speed: 1.0, looping: false, bpm: None } }
 }
 impl Settings {
     pub fn validate(&self) -> Result<(), String> {
-        if self.gains.iter().any(|v| !v.is_finite() || !(0.0..=1.0).contains(v)) || !self.speed.is_finite() || !(0.5..=2.0).contains(&self.speed) || (self.speed * 20.0 - (self.speed * 20.0).round()).abs() > 0.001 || self.bpm.is_some_and(|b| !(20..=300).contains(&b)) { return Err("볼륨·속도 설정 범위가 올바르지 않습니다.".into()); }
+        if ![4, 6].contains(&self.gains.len()) || self.gains.len() != self.muted.len() || self.gains.iter().any(|v| !v.is_finite() || !(0.0..=1.0).contains(v)) || !self.speed.is_finite() || !(0.5..=2.0).contains(&self.speed) || (self.speed * 20.0 - (self.speed * 20.0).round()).abs() > 0.001 || self.bpm.is_some_and(|b| !(20..=300).contains(&b)) { return Err("볼륨·속도 설정 범위가 올바르지 않습니다.".into()); }
         Ok(())
     }
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Track { pub id: String, pub title: String, pub stems: [Option<String>; 4], pub fourth_label: String, pub cover: Option<String>, pub duration: f64, pub settings: Settings }
+pub struct Track { pub id: String, pub title: String, #[serde(default = "default_stem_count")] pub stem_count: usize, pub stems: Vec<Option<String>>, pub fourth_label: String, pub cover: Option<String>, pub duration: f64, pub settings: Settings }
+pub fn default_stem_count() -> usize { 4 }
+pub const STEMS: [&str; 6] = ["vocals", "drums", "bass", "other", "guitar", "piano"];
+pub fn validate_stem_count(count: usize) -> Result<(), String> {
+    if [4, 6].contains(&count) { Ok(()) } else { Err("파트 수는 4 또는 6이어야 합니다.".into()) }
+}
 fn default_master_volume() -> f32 { 1.0 }
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -33,6 +38,8 @@ pub fn read(root: &Path) -> Result<Library, String> {
     for track in &library.tracks {
         uuid::Uuid::parse_str(&track.id).map_err(|_| "잘못된 곡 ID입니다.")?;
         track.settings.validate()?;
+        validate_stem_count(track.stem_count)?;
+        if track.stems.len() != track.stem_count || track.settings.gains.len() != track.stem_count { return Err("곡의 파트 구성과 설정 길이가 일치하지 않습니다.".into()); }
         for relative in track.stems.iter().flatten().chain(track.cover.iter()) { safe_relative(relative)?; }
     }
     Ok(library)
@@ -45,14 +52,15 @@ pub fn save(root: &Path, library: &Library) -> Result<(), String> {
 fn safe_relative(relative: &str) -> Result<(), String> {
     if Path::new(relative).components().any(|c| !matches!(c, std::path::Component::Normal(_))) { Err("라이브러리 경로가 저장 폴더를 벗어났습니다.".into()) } else { Ok(()) }
 }
-pub fn paths(root: &Path, track: &Track) -> [Option<String>; 4] {
-    track.stems.clone().map(|p| p.map(|p| root.join(p).to_string_lossy().into_owned()))
+pub fn paths(root: &Path, track: &Track) -> Vec<Option<String>> {
+    track.stems.clone().into_iter().map(|p| p.map(|p| root.join(p).to_string_lossy().into_owned())).collect()
 }
-pub fn register(root: &Path, id: &str, title: String, fourth_label: String) -> Result<Track, String> {
+pub fn register(root: &Path, id: &str, title: String, fourth_label: String, stem_count: usize) -> Result<Track, String> {
+    validate_stem_count(stem_count)?;
     let dir = root.join(id);
-    let mut stems: [Option<String>; 4] = Default::default();
+    let mut stems = vec![None; stem_count];
     let mut common = None;
-    for (i, name) in ["vocals", "drums", "bass", "other"].iter().enumerate() {
+    for (i, name) in STEMS[..stem_count].iter().enumerate() {
         let (path, rel) = if dir.join(format!("{name}.mp3")).is_file() {
             (dir.join(format!("{name}.mp3")), format!("{id}/{name}.mp3"))
         } else if dir.join(format!("{name}.flac")).is_file() {
@@ -69,7 +77,7 @@ pub fn register(root: &Path, id: &str, title: String, fourth_label: String) -> R
     }
     let frames = common.ok_or("완료된 파트가 없습니다.")?;
     let cover = ["png", "jpg", "jpeg"].iter().map(|ext| format!("{id}/cover.{ext}")).find(|p| root.join(p).is_file());
-    Ok(Track { id: id.into(), title, stems, fourth_label, cover, duration: frames as f64 / 44100.0, settings: Settings::default() })
+    Ok(Track { id: id.into(), title, stem_count, stems, fourth_label, cover, duration: frames as f64 / 44100.0, settings: Settings { gains: vec![1.0; stem_count], muted: vec![false; stem_count], ..Settings::default() } })
 }
 pub fn make_root(app_data: PathBuf) -> Result<PathBuf, String> {
     let config = app_data.join("library-path.txt");
@@ -94,6 +102,18 @@ pub fn make_root(app_data: PathBuf) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn four_and_six_part_library_roundtrip() {
+        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string()); fs::create_dir_all(&root).unwrap();
+        let legacy = serde_json::json!({"id": uuid::Uuid::new_v4().to_string(), "title":"legacy", "stems":[null,null,null,null], "fourthLabel":"기타", "cover":null,"duration":1,"settings":{"gains":[1,1,1,1],"muted":[false,false,false,false],"speed":1,"looping":false,"bpm":null}});
+        let old: Track = serde_json::from_value(legacy).unwrap(); assert_eq!(old.stem_count, 4);
+        let mut six = old.clone(); six.id = uuid::Uuid::new_v4().to_string(); six.stem_count = 6;
+        six.stems.resize(6, None); six.settings.gains.resize(6, 1.0); six.settings.muted.resize(6, false);
+        let mut library = Library::default(); library.tracks = vec![old, six];
+        save(&root, &library).unwrap(); let restored = read(&root).unwrap();
+        assert_eq!(restored.tracks[0].stem_count, 4); assert_eq!(restored.tracks[1].settings.gains.len(), 6);
+        library.tracks[1].settings.muted.pop(); save(&root, &library).unwrap(); assert!(read(&root).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
     #[test] fn settings_reject_nonfinite_and_invalid_steps() {
         let mut s = Settings::default(); s.speed = 0.73; assert!(s.validate().is_err());
         s.speed = 0.75; assert!(s.validate().is_ok()); s.speed = 1.75; assert!(s.validate().is_ok());

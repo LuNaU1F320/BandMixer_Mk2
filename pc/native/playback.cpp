@@ -38,9 +38,9 @@ struct bm_engine {
     std::condition_variable wake;
     ma_device device{};
     ma_pcm_rb ring{};
-    std::array<ma_decoder, 4> decoders{};
-    std::array<bool, 4> loaded{};
-    std::array<float, 4> gains{1, 1, 1, 1};
+    std::array<ma_decoder, 6> decoders{};
+    std::array<bool, 6> loaded{};
+    std::array<float, 6> gains{1, 1, 1, 1, 1, 1};
     std::atomic<float> master_volume{1};
     TempoStream stretch;
     std::array<float, block * 2> mix{}, part{}, produced{};
@@ -114,7 +114,7 @@ struct bm_engine {
         if (device_ready) ma_device_stop(&device);
         if (producer.joinable()) producer.join();
         if (device_ready) ma_device_uninit(&device);
-        for (int i = 0; i < 4; ++i) if (loaded[i]) ma_decoder_uninit(&decoders[i]);
+        for (int i = 0; i < 6; ++i) if (loaded[i]) ma_decoder_uninit(&decoders[i]);
         ma_pcm_rb_uninit(&ring);
     }
     double position() const {
@@ -141,7 +141,7 @@ struct bm_engine {
         eof_pending = false;
         stretch.clear();
         ma_pcm_rb_reset(&ring);
-        for (int i = 0; i < 4; ++i) if (loaded[i]) ma_decoder_seek_to_pcm_frame(&decoders[i], source_cursor);
+        for (int i = 0; i < 6; ++i) if (loaded[i]) ma_decoder_seek_to_pcm_frame(&decoders[i], source_cursor);
     }
     uint32_t render(float* output, uint32_t requested) {
         uint32_t filled = 0;
@@ -158,7 +158,7 @@ struct bm_engine {
                 if (!flushed) { stretch.flush(); flushed = true; continue; }
                 if (looping && length > 0) {
                     stretch.clear();
-                    for (int i = 0; i < 4; ++i) if (loaded[i]) ma_decoder_seek_to_pcm_frame(&decoders[i], 0);
+                    for (int i = 0; i < 6; ++i) if (loaded[i]) ma_decoder_seek_to_pcm_frame(&decoders[i], 0);
                     source_cursor = 0;
                     flushed = false;
                     continue;
@@ -168,7 +168,7 @@ struct bm_engine {
             }
             uint32_t n = uint32_t(std::min<uint64_t>(block, length - source_cursor));
             std::fill(mix.begin(), mix.end(), 0);
-            for (int i = 0; i < 4; ++i) if (loaded[i]) {
+            for (int i = 0; i < 6; ++i) if (loaded[i]) {
                 ma_uint64 read = 0;
                 std::fill(part.begin(), part.end(), 0);
                 ma_result result = ma_decoder_read_pcm_frames(&decoders[i], part.data(), n, &read);
@@ -269,16 +269,19 @@ int bm_probe(const char* path, uint64_t* frames, uint32_t* sample_rate, uint32_t
     ma_decoder_uninit(&decoder);
     return result == MA_SUCCESS && n > 0;
 }
-int bm_load(bm_engine* engine, const char* const paths[4]) {
+int bm_load(bm_engine* engine, const char* const paths[4]) { return bm_load_parts(engine, paths, 4); }
+int bm_load_parts(bm_engine* engine, const char* const* paths, uint32_t count) {
+    if (!paths || (count != 4 && count != 6)) return 0;
     bm_pause(engine);
     std::lock_guard lock(engine->mutex);
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < 6; ++i) {
         if (engine->loaded[i]) ma_decoder_uninit(&engine->decoders[i]);
         engine->loaded[i] = false;
+        engine->gains[i] = 1.f;
     }
     engine->length = 0;
     engine->error.clear();
-    for (int i = 0; i < 4; ++i) if (paths[i] && paths[i][0]) {
+    for (int i = 0; i < int(count); ++i) if (paths[i] && paths[i][0]) {
         auto config = ma_decoder_config_init(ma_format_f32, 2, rate);
         if (open_decoder(paths[i], &config, &engine->decoders[i]) != MA_SUCCESS) {
             engine->length = 0; engine->error = "파트 파일을 열지 못했습니다."; return 0;
@@ -354,7 +357,7 @@ void bm_speed(bm_engine* engine, float speed) {
     if (was_playing) bm_play(engine, 0);
 }
 void bm_gain(bm_engine* engine, int stem, float gain) {
-    if (stem < 0 || stem >= 4) return;
+    if (stem < 0 || stem >= 6) return;
     std::lock_guard lock(engine->mutex); engine->gains[stem] = std::clamp(gain, 0.f, 1.f);
 }
 void bm_master_volume(bm_engine* engine, float gain) { engine->master_volume = std::clamp(gain, 0.f, 1.f); }

@@ -46,6 +46,13 @@ DEMUCS_API int demucs_separate_planar_f32(
     size_t err_buf_size
 );
 
+// Output pairs: bass, drums, other, vocals, guitar, piano (last two only for six).
+DEMUCS_API int demucs_separate_sources_f32(
+    const wchar_t* model_path, const float* in_l, const float* in_r, size_t num_frames,
+    float* const* out_parts, size_t source_count,
+    const DemucsSeparationOptions* options, DemucsProgressCallback progress_cb,
+    void* progress_user_data, DemucsCancelCallback cancel_cb, void* cancel_user_data,
+    char* err_buf, size_t err_buf_size);
 #ifdef __cplusplus
 }
 #endif

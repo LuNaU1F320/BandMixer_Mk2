@@ -151,3 +151,100 @@
 - 마지막 24-bit FLAC 디코딩 경계 수정 후 `dev.ps1 -Package`를 다시 실행해 성공했습니다. 이 최종 release 실행 파일로 위 `test-native-worker.py --exe ...release...` 전체 회귀도 재통과했습니다.
 - 실제 생성된 `src-tauri/target/release/nsis/x64/installer.nsi`의 `File` 목록에서 Python 실행 파일·site-packages·`.th`·`worker.py` 제외, ONNX/ORT/FFmpeg/yt-dlp 포함 및 WebView2 offline installer 경로를 확인했습니다. 파일 목록 기록: `artifacts/native-installer-file-list.txt`. 설치 파일 실행/설치 검증은 아닙니다.
 - 변경/추가 Python 스크립트 10개 구문 검사 및 소스 diff 공백 검사 통과. 신규 파일까지 스테이징한 검사에서는 원문 그대로 보존한 `yt-dlp-THIRD-PARTY.txt`의 후행 공백이 보고되어 이 외부 라이선스 파일만 제외해 확인했습니다. 마지막 패키징 뒤 변경한 문서는 동작 소스에 영향을 주지 않습니다.
+
+
+## 2026-10-24 YouTube 대기열 및 iOS 기능 비교 (0.3.3 미배포)
+
+- 기준 소스 `8d8f540` 위 PC 미커밋 변경. Android의 동시 작업 변경은 수정/포함하지 않았습니다. 커밋·푸시하지 않았습니다.
+- 여러 링크 일괄 검증·FIFO·단일 작업·처리 중 추가·실패 후 다음 곡·재시도·삭제·현재 곡 취소 후 멈춤·재실행 복원을 구현했습니다. `youtube-queue.json`만 추가하며 기존 `library.json`과 완료 곡 형식은 유지합니다. 라이브러리에 이미 등록된 큐 ID는 복원에서 제외합니다.
+- 작업 전환의 메타데이터 변경은 mutex로 직렬화하고 WebView 이벤트는 잠금 해제 뒤 전달합니다. 종료 시 UI 스레드에서 작업 join을 기다리지 않고 별도 종료 스레드에서 정리한 뒤 종료합니다. 개발 자원 탐색도 Python 실행 파일 대신 ONNX 존재를 확인합니다.
+- 사용자 추가 검증 중단 요청 전에 실행한 검사:
+  - `npm.cmd run build`: 패치 노트·TypeScript·Vite 통과.
+  - `dev.ps1 -Check` (TEMP/TMP=`pc/artifacts/test-temp`): Rust 9개 통과. 큐 원자적 일괄 검증/FIFO/상태/재시도/취소/손상 파일 보존/등록 ID 제외 복원 포함.
+  - `cargo build --manifest-path src-tauri/Cargo.toml --features custom-protocol`: debug 앱 빌드 통과.
+  - `node scripts/test-youtube-queue.mjs` (Playwright를 번들 NODE_PATH로 제공): 실제 Tauri IPC와 WebView2 UI 통합 검사 통과. 보고서 `artifacts/queue-tests-1792779936943/results.json`, 화면 `cancelled.png`.
+  - 격리된 새 앱 데이터/라이브러리에서 합성 FLAC 완성 캐시를 사용했습니다. 4곡 등록, 실패 후 다음 곡 처리, 처리 중 추가, 입력 오류 시 부분 등록 방지/텍스트 유지, 재시도, 취소, 삭제/재개, 처리 중 창 닫기 및 재실행 복원, 미완성 곡 미등록을 확인했습니다. 사용자 라이브러리는 사용하지 않았습니다.
+  - 최초 통합 검사들은 종료 대기 및 대소문자만 다른 가상 영상 ID의 Windows 캐시 경로 충돌 때문에 실패했습니다. 종료 처리를 수정하고 테스트 영상 ID를 서로 충돌하지 않게 변경한 뒤 통과했습니다. 캐시 경로의 대소문자 충돌 자체는 기존 구현의 미해결 사항으로 비교 문서에 남겼습니다.
+  - `node scripts/test-presentation.cjs`, `node scripts/test-patch-notes.mjs`: 기존 진행 표시/탐색/패치 노트 검사 통과.
+- 사용자가 이후 검증은 직접 수행한다고 요청하여 추가 기능 검증은 중단하고 설치 파일 빌드만 마무리합니다. 위 결과는 이 요청 전에 관찰한 결과입니다.
+- iOS 소스/브리지/공유 웹을 비교한 결과는 `IOS_FEATURE_PARITY.md`에 기록했습니다. 청크 이어하기, 네이티브 A–B 반복, 지속 진단, 메모리별 보호, 부분 전송 복구, 커버 처리 및 취소 캐시 정책 차이가 남습니다.
+- 외부 YouTube 성공·실제 음악 청취·최종 설치 파일을 실제 설치한 동작은 확인하지 않았습니다. 가상 영상 ID 캐시가 충돌한 실패 실행에서 yt-dlp의 지원 JS 런타임 부재 경고도 관찰했습니다. 대기열 통과와 실제 YouTube 추출 통과를 구분합니다.
+- 이전 `*-native-20261024-012017.exe`는 대기열 구현 전 파일입니다. 이번 설치 파일은 아래 산출물 기록을 따릅니다.
+
+### 대기열 포함 설치 파일 빌드
+
+- `dev.ps1 -Package`: 고정 자원 게이트·TypeScript/Vite·Rust release·NSIS 빌드 성공. 이전 설치 파일은 보존했습니다.
+- `Build/BandMixer Mk2_0.3.3_x64-setup-native-20261024-032938.exe`: 430,152,942 bytes (410.23MiB), 버전 0.3.3.
+- 빌드 스크립트 생성 SHA-256: `f9ce17df1f5724cf330137a7fc75755ca049490abe961ab63948fa77331c700a` (`.exe.sha256` 동반 생성).
+- 이후 추가 기능 검증/설치 실행은 수행하지 않았습니다. 사용자가 새 설치 파일에서 여러 링크 등록·실제 다운로드·분리·취소·재실행을 확인합니다. 이 기록 뒤 변경은 문서뿐입니다.
+
+
+## 2026-10-24 PC 4/6스템·사용자 테마 (0.3.3 미배포)
+
+### 구현과 호환
+
+- 기존 4스템 네이티브 모델 유지, 공식 htdemucs_6s를 FP32 코어 ONNX로 추가. 파트 수는 곡/작업/대기열에 저장하고 누락된 기존 값은 4로 해석한다. 기존 저장 인덱스 뒤에 기타·피아노를 추가한다.
+- 원본 가중치: 54,996,327 bytes / SHA-256 `34c22ccb381c6f9fdbf324f04e1e2fe21aaaf293f5ded163a162697ff9a02ddd`.
+- 6스템 코어 ONNX: 114,558,100 bytes / SHA-256 `c7a833f541da2204bd5b9764a8c71d23c4d09f47dfecba3c9c1b9fdf385cc9e8`. 앞선 공개 변환본 258MB를 사용한 추정 대신 이번 실제 산출물을 기준으로 한다.
+- 테마는 기존 CSS 토큰을 공통 정의로 옮겼고 4스템 외형을 보존한다. 선택창과 제작 팔레트는 항상 여섯 파트를 개별 표시한다. 사용자 테마의 실제 4스템 믹서만 기타·피아노 혼합색을 사용한다.
+
+### 직접 실행한 기본 검사
+
+- `.venv/Scripts/python.exe -B pc/scripts/export-demucs-onnx.py --stems 6`: 공식 원본 해시, ONNX 형상·출력 순서, checker, 원본 PyTorch 비교 통과. 최대 오차 2.65955925e-4 / RMSE 2.64969949e-5 / SNR 83.23dB / 전부 유한값. `pc/artifacts/demucs_6s_onnx_parity_report.json`.
+- `npm.cmd run build` 및 Cargo custom-protocol debug 빌드: TypeScript·Vite·Rust·C++ 컴파일 통과. 최종 변경은 설치 파일 빌드에서 다시 컴파일한다.
+- `cargo test --manifest-path src-tauri/Cargo.toml`: 11개 통과. 새 저장 호환·배열 길이 검증과 혼합 대기열 설정 유지 포함. 최초 Windows 임시 폴더의 파일 교체 권한 오류는 테스트 TEMP/TMP를 `pc/artifacts/test-temp`로 바꿔 해결했다. 통과 이후 테스트 전체를 반복하지 않았다.
+- 실제 debug EXE의 `--audio-worker`로 1초 합성 FLAC을 4/6스템 각 1회 분리. 각각 MP3 4/6개와 44,100 frames·44.1kHz·stereo 확인. `pc/artifacts/six-stem-smoke/result.json`.
+- 사용자 라이브러리와 분리된 `pc/artifacts/six-stem-app`에서 앱 실행. WebView 프로필도 별도로 사용해 기존 설치 앱을 보존했다. 760×620 뷰포트에서 발견한 카드 겹침을 수정 CSS 적용 후 화면으로 확인: `pc/artifacts/six-stem-minimum.png`. 실제 Windows 창 크기·DPI의 모든 조합을 확인한 것은 아니다.
+- 사용자 테마 1개 제작·저장·화면 재로드 복원, 마지막 6스템 선택 복원과 테마의 6파트 색 예시 확인. 4/6파트 재생 상태가 각각 진행하고 오류가 없음을 확인했으며 마스터 음량 0으로 실제 청취와 구분한다. `pc/artifacts/six-stem-ui-smoke.json`.
+- 화면 검사 도중 숨겨진 테마 버튼은 라이브러리를 접어 접근하도록 검사 경로를 수정했고, UI 비동기 전환은 완료 후 상태를 확인했다. 이미 통과한 분리·수치 비교는 다시 수행하지 않았다.
+
+### 사용자에게 인계
+
+- [USER_VALIDATION_6STEM.md](USER_VALIDATION_6STEM.md)에 에이전트 확인과 사용자 확인을 분리했다.
+- 실제 음악 분리 품질·청취, 모든 파트 음량/뮤트, 탐색/반복/속도 동기화, 실제 YouTube 혼합 대기열과 취소·재시도, 테마 편집·삭제·다수 목록·색 대비, 완전 종료 후 복원과 실제 설치 후 동작은 사용자 확인이다.
+- 장시간 곡·반복 취소·모든 테마 조합·성능 벤치마크는 수행하지 않았다. 소스와 결과 문서는 미커밋이며 기존 작업과 Android/iOS 파일은 보존했다.
+
+### 최종 설치 파일
+
+- `pc/scripts/dev.ps1 -Package`: 최종 프런트엔드·Rust·C++ 릴리스 빌드 및 오프라인 NSIS 생성 성공. NSIS 도구 다운로드의 제한된 네트워크 오류를 해결한 뒤 패키징을 완료했다.
+- 파일: `F:/workspace/BandMixer_Mk2/pc/Build/BandMixer Mk2_0.3.3_x64-setup-native-20261024-230037.exe`.
+- 버전: 0.3.3 / Windows x64. 기존 산출물은 보존했다.
+- 크기: 494,205,198 bytes (471.31 MiB). 기존 4스템 네이티브 설치 파일 430,152,942 bytes 대비 +64,052,256 bytes (+61.08 MiB, +14.89%).
+- SHA-256: `5a4012f8842bf617c4ed02075ded026da5cc03bcf5a72e310c2ee546bc06c6f2`. 생성된 `.exe.sha256`와 일치함을 직접 비교했다.
+- 릴리스 사전 검사는 두 모델·ORT·다운로드 도구 해시와 명시적 리소스 목록을 확인했다. 생성된 `target/release/nsis/x64/installer.nsi`의 File 항목에 `htdemucs_core_fp32.onnx`와 `htdemucs_6s_core_fp32.onnx`가 각각 포함됨을 확인했다. 원본 .th·범용 Python/PyTorch를 포함하지 않는다.
+- 기준 HEAD: `8d8f540bceb23204ce854a10308f9cf7fa74ff56` + 현재 미커밋 PC 소스. HEAD 단독 빌드가 아니다. 커밋·푸시는 하지 않았다. 빌드 후 이 결과 문서를 갱신했으며 설치 파일을 다시 빌드하지 않았다.
+- 설치 파일 생성·무결성 확인을 완료했으며 실제 설치·업데이트와 설치본 청취는 사용자 확인 대상이다. 추가 성능·반복 검증은 수행하지 않는다.
+
+
+## 2026-10-24 PC 0.4.1 레이아웃·테마·대기열 수정
+
+### 범위와 원인
+
+- 4스템 카드의 기본 글꼴·버튼 규칙을 기준으로 6스템을 정리했다. 6스템 전용의 과도한 글꼴·버튼 축소와 검정 대비색 치환을 제거했다. 4스템 레이아웃은 사용자가 괜찮다고 보고했고 이후 해당 레이아웃을 추가 변경하지 않았다.
+- 6스템의 슬라이더 그룹에 기존 상하 margin이 누적되어 카드 안쪽 공간을 소모했다. 6스템에 한해 중복 margin을 제거하고 재생 패널·타임라인의 여백을 줄여 카드 높이를 확보했다. 글꼴·버튼 크기는 4스템과 공유한다.
+- 기타·피아노 혼합색을 쓰는 기존 `.stem-3` 규칙을 4스템에 한정했다. 6스템 OTHER의 활성 음량 버튼은 다른 파트와 같은 색 규칙을 사용한다.
+- 4스템 OTHER는 기존 기타 SVG, 6스템 OTHER만 단순 파형 SVG로 분기한다.
+- 테마 선택은 제목에만 연결돼 있었고 선택 때 목록을 통째로 재생성했다. 카드 색 예시·빈 영역에도 선택을 연결하고 기존 DOM의 선택 표시만 갱신한다. 팔레트는 한 번에 적용하고 현재 테마 조회 때 배열을 반복 생성하지 않는다.
+- 사용자 테마의 배경색과 native color input을 HEX 입력에 연결했다. 배경 밝기에 맞춰 중립 배경·글자색을 구성하며 기존 backgroundColor 없는 테마도 읽는다.
+- 화면에서 완료 대기열 항목을 제외하고 미완료 항목/오류가 없으면 영역을 숨긴다. 저장된 대기열 처리·재시도 계약은 유지한다.
+- package.json/package-lock.json/Tauri/Cargo manifest/lock의 앱 버전을 0.4.1로 맞췄다. 의존성 버전은 바꾸지 않았다.
+
+### 이번에 직접 확인한 범위
+
+- `npm.cmd --prefix pc run build`: 0.4.1 패치 노트·TypeScript·Vite 빌드 통과.
+- Cargo custom-protocol debug 빌드 통과. 분리 모델·네이티브 오디오 소스는 이번 수정에서 변경하지 않았으며 이전 모델 비교·음원 분리를 반복하지 않았다.
+- 격리된 테스트 앱에서 테마 색 예시 한 번 클릭으로 millsage 선택을 확인했고 첫 카드 DOM이 유지됨을 확인했다 (`pc/artifacts/ui-041-result.json`).
+- 4/6스템의 음량 표시 18px, 원클릭 버튼 10.5px·44px, 보컬 음량 표시 색이 같음을 확인했다.
+- 최소 화면에서 부족한 카드 공간을 확인한 뒤 해당 6스템 배치만 수정 CSS로 재확인했다. 카드 높이 약112.7px, 내부 조작부가 카드 안에 위치하며 원클릭 버튼 글자 넘침 없음·재생부 하단597px을 기록했다 (`pc/artifacts/ui-041-layout-fixed.json`). 이후 6스템 OTHER 버튼색과 아이콘은 사용자 피드백에 따라 소스를 수정했다.
+- 사용자의 '나에게 검증 맡겨' 지시 이후 추가 구동 검증을 중단했다. 테마 배경색·native 색 선택기·완료 대기열 숨김·최종 OTHER 버튼/아이콘·실제 설치본 화면은 직접 통과로 기록하지 않는다.
+- 최종 설치 파일 생성에 필요한 컴파일·패키징만 이어서 수행한다. 상세 수동 확인은 [USER_VALIDATION_0.4.1.md](USER_VALIDATION_0.4.1.md)로 인계한다.
+
+### 0.4.1 최종 산출물
+
+- `pc/scripts/dev.ps1 -Package`: 최종 TypeScript/Vite·Rust/C++ 릴리스 컴파일 및 오프라인 NSIS 생성 성공. 제한된 환경의 NSIS 도구 접근 오류 후 접근 가능한 환경에서 패키징을 완료했다.
+- 설치 파일: `F:/workspace/BandMixer_Mk2/pc/Build/BandMixer Mk2_0.4.1_x64-setup-native-20261024-233819.exe`.
+- 크기: 494,212,677 bytes (471.32 MiB).
+- 빌드 스크립트가 기록한 SHA-256: `c0cff4a942d4cd398a653e87e18aeb7c86f55e9c94d777528fadaa6cfec864c4` (`.exe.sha256`).
+- 앱 버전 0.4.1. 기존 4/6스템 모델을 그대로 포함하며 모델 재변환·음원 분리·전체 테스트를 반복하지 않았다. 기존 0.3.3 산출물은 보존했다.
+- 최종 설치본 실행·화면·OTHER 활성 버튼색·색 선택기·테마 저장·완료 대기열은 사용자가 검증한다. 사용자 요청 이후 추가 구동 검증은 하지 않았다.
+- 소스는 기존 HEAD와 미커밋 PC 변경으로 빌드했다. 결과 기록은 빌드 후 갱신했으며 커밋·푸시는 하지 않았다.

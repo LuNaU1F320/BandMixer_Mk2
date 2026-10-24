@@ -23,12 +23,16 @@ impl Drop for WorkerLifetime { fn drop(&mut self) { unsafe { windows_sys::Win32:
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JobStatus { pub active: bool, pub stage: String, pub detail: String, pub progress: Option<f64> }
-pub struct Jobs { pub status: Mutex<JobStatus>, pub child: Mutex<Option<Child>>, pub cancel: AtomicBool, pub thread: Mutex<Option<std::thread::JoinHandle<()>>> }
-impl Default for Jobs { fn default() -> Self { Self { status: Mutex::new(JobStatus::default()), child: Mutex::new(None), cancel: AtomicBool::new(false), thread: Mutex::new(None) } } }
+pub struct Jobs { pub status: Mutex<JobStatus>, pub child: Mutex<Option<Child>>, pub cancel: AtomicBool, pub thread: Mutex<Option<std::thread::JoinHandle<()>>>, pub control: Mutex<crate::youtube_queue::QueueControl>, pub shutting_down: AtomicBool }
+impl Default for Jobs { fn default() -> Self { Self { status: Mutex::new(JobStatus::default()), child: Mutex::new(None), cancel: AtomicBool::new(false), thread: Mutex::new(None), control: Mutex::new(crate::youtube_queue::QueueControl::default()), shutting_down: AtomicBool::new(false) } } }
 impl Jobs {
-    pub fn publish(&self, app: &AppHandle, stage: &str, detail: impl Into<String>, progress: Option<f64>, active: bool) {
+    pub fn update(&self, stage: &str, detail: impl Into<String>, progress: Option<f64>, active: bool) -> JobStatus {
         let status = JobStatus { active, stage: stage.into(), detail: detail.into(), progress };
         *self.status.lock().unwrap() = status.clone();
+        status
+    }
+    pub fn publish(&self, app: &AppHandle, stage: &str, detail: impl Into<String>, progress: Option<f64>, active: bool) {
+        let status = self.update(stage, detail, progress, active);
         let _ = app.emit("separation-status", status);
     }
     pub fn reserve(&self) -> Result<(), String> {
@@ -113,7 +117,7 @@ pub fn run(app: &AppHandle, jobs: &Arc<Jobs>, resources: &Path, request: &Path) 
         }
     }
     // Keep the cancellable handle published until the process has actually exited,
-    // including the interval between stdout closing and Python shutting down.
+    // including the interval between stdout closing and the native worker shutting down.
     let status = loop {
         let result = jobs.child.lock().unwrap().as_mut().ok_or("분리 프로세스가 사라졌습니다.")?.try_wait().map_err(|e| e.to_string())?;
         if let Some(status) = result { break status; }

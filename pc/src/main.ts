@@ -1,3 +1,4 @@
+import { mountThemes, PARTS, DISPLAY_PARTS } from './themes';
 import './style.css';
 import { briefError, jobPresentation, TimedNotice } from './job-presentation';
 import { invoke, convertFileSrc, isTauri } from '@tauri-apps/api/core';
@@ -5,92 +6,12 @@ import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 
 interface Settings { gains: number[]; muted: boolean[]; speed: number; looping: boolean; bpm: number | null }
-interface Track { id: string; title: string; stems: (string | null)[]; fourthLabel: string; cover: string | null; duration: number; settings: Settings }
+interface Track { id: string; title: string; stems: (string | null)[]; stemCount: 4 | 6; fourthLabel: string; cover: string | null; duration: number; settings: Settings }
 interface Job { active: boolean; stage: string; detail: string; progress: number | null }
-interface View { tracks: Track[]; selectedId: string | null; coverPath: string | null; masterVolume: number; job: Job; root: string }
+interface QueueItem { stemCount: 4 | 6; id: string; url: string; title: string; state: 'waiting' | 'running' | 'complete' | 'failed' | 'cancelled'; detail: string }
+interface YouTubeQueue { items: QueueItem[]; paused: boolean; canAdd: boolean; error: string | null }
+interface View { tracks: Track[]; selectedId: string | null; coverPath: string | null; masterVolume: number; job: Job; root: string; queue: YouTubeQueue }
 interface Playback { position: number; duration: number; speed: number; playing: boolean; looping: boolean; counting: boolean; error: string | null }
-
-interface MemberColor {
-  role: string;
-  name: string;
-  color: string;
-}
-
-interface BandTheme {
-  id: string;
-  name: string;
-  primaryColor: string;
-  members: MemberColor[];
-  speedPalette: [string, string, string, string, string]; // 0.5x, 0.75x, 1.0x, 1.25x, 1.5x
-}
-
-const THEMES: BandTheme[] = [
-  {
-    id: 'mygo',
-    name: 'MyGO!!!!!',
-    primaryColor: '#3388BB',
-    members: [
-      { role: '보컬', name: '토모리', color: '#77BBDD' },
-      { role: '드럼', name: '타키', color: '#7777AA' },
-      { role: '베이스', name: '소요', color: '#FFBB12' },
-      { role: '기타', name: '아논', color: '#FF8899' },
-      { role: '기타', name: '라나', color: '#77DD77' },
-    ],
-    speedPalette: ['#7777AA', '#77BBDD', '#77DD77', '#FFBB12', '#FF8899']
-  },
-  {
-    id: 'ave-mujica',
-    name: 'Ave Mujica',
-    primaryColor: '#881144',
-    members: [
-      { role: '보컬·기타', name: '우이카', color: '#BB9955' },
-      { role: '기타', name: '무츠미', color: '#779977' },
-      { role: '베이스', name: '우미리', color: '#335566' },
-      { role: '드럼', name: '냐무', color: '#AA4477' },
-      { role: '키보드', name: '사키코', color: '#7799CC' },
-    ],
-    speedPalette: ['#335566', '#7799CC', '#779977', '#BB9955', '#AA4477']
-  },
-  {
-    id: 'yumemita',
-    name: '夢限大みゅーたいぷ',
-    primaryColor: '#FF7788',
-    members: [
-      { role: '보컬', name: '아라레', color: '#FFEE55' },
-      { role: '기타', name: '노노카', color: '#FFBBCC' },
-      { role: '기타', name: '리츠', color: '#4477CC' },
-      { role: '키보드', name: '미야코', color: '#9977CC' },
-      { role: 'DJ·MP', name: '유노', color: '#EE5577' },
-    ],
-    speedPalette: ['#4477CC', '#9977CC', '#FF7799', '#FFEE55', '#EE5577']
-  },
-  {
-    id: 'millsage',
-    name: 'millsage',
-    primaryColor: '#AA22EE',
-    members: [
-      { role: '보컬·건반', name: '호타루', color: '#99FF99' },
-      { role: '기타', name: '나츠메', color: '#FF4444' },
-      { role: '기타', name: '나기', color: '#5555FF' },
-      { role: '베이스', name: '마호로', color: '#77FFFF' },
-      { role: '드럼', name: '호우카', color: '#EE99EE' },
-    ],
-    speedPalette: ['#5555FF', '#77FFFF', '#99FF99', '#EE99EE', '#FF4444']
-  },
-  {
-    id: 'dumb-rock',
-    name: '一家Dumb Rock!',
-    primaryColor: '#FFAA33',
-    members: [
-      { role: '보컬·기타', name: '라이카', color: '#FF7700' },
-      { role: '보컬·기타', name: '미쿠', color: '#22CCFF' },
-      { role: '베이스', name: '요모기', color: '#448888' },
-      { role: '드럼', name: '치에리', color: '#FF55AA' },
-      { role: '키보드', name: '시즈쿠', color: '#9999FF' },
-    ],
-    speedPalette: ['#448888', '#9999FF', '#22CCFF', '#FF7700', '#FF55AA']
-  }
-];
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = `
@@ -110,6 +31,11 @@ app.innerHTML = `
         <div class="section-heading"><h2>내 라이브러리</h2><span id="track-count">0</span></div>
       </div>
       <div class="sidebar-actions">
+        <span class="model-label">분리 모델</span>
+        <div id="stem-choice" class="stem-choice" role="group" aria-label="분리 모델">
+          <button type="button" data-stems="4">4 STEM</button><button type="button" data-stems="6">6 STEM</button>
+        </div>
+        <span id="stem-choice-label" class="model-label"></span>
         <button id="add-source" class="button primary">＋ 원곡 분리하기</button>
         <button id="add-youtube" class="button secondary">유튜브 링크로 분리하기</button>
       </div>
@@ -122,10 +48,15 @@ app.innerHTML = `
         <button id="cancel" class="button secondary small" hidden>취소</button>
         <progress id="progress" max="1" value="0" hidden></progress>
       </section>
+      <section id="youtube-queue" class="youtube-queue" aria-label="유튜브 대기열" hidden>
+        <div class="queue-heading"><h3 id="queue-title">유튜브 대기열</h3><button id="queue-resume" class="button secondary small">재개</button></div>
+        <p id="queue-error" class="error" hidden></p>
+        <ol id="queue-items"></ol>
+      </section>
       <div id="tracks" class="track-list"></div>
     </aside>
     <section class="workspace">
-      <div id="drop-zone" class="drop-zone"><span>↧</span><div>원곡 파일을 놓으면 4파트로 분리합니다<small>WAV · MP3 · FLAC · OGG</small></div></div>
+      <div id="drop-zone" class="drop-zone"><span>↧</span><div>원곡 파일을 놓으면 선택한 모델로 분리합니다<small>WAV · MP3 · FLAC · OGG</small></div></div>
       <section class="player">
         <div class="now-playing">
           <button id="cover" title="커버 이미지 선택" aria-label="커버 이미지 선택"><span>♫</span></button>
@@ -229,10 +160,11 @@ app.innerHTML = `
   </main>
   <dialog id="youtube-dialog">
     <h2>유튜브 링크로 분리하기</h2>
-    <input id="youtube-url" type="url" placeholder="https://www.youtube.com/watch?v=..." aria-label="유튜브 링크 입력" class="url-input" autocomplete="off" spellcheck="false">
+    <textarea id="youtube-url" rows="5" placeholder="유튜브 링크를 한 줄에 하나씩 입력하세요" aria-label="유튜브 링크 입력, 한 줄에 하나" class="url-input" autocomplete="off" spellcheck="false"></textarea>
+    <p id="youtube-error" class="error" role="alert" hidden></p>
     <div class="dialog-actions">
       <button id="youtube-close" class="button secondary">취소</button>
-      <button id="youtube-confirm" class="button primary">다운로드 및 분리 시작</button>
+      <button id="youtube-confirm" class="button primary">대기열에 추가</button>
     </div>
   </dialog>
   <dialog id="theme-dialog" class="theme-dialog">
@@ -240,7 +172,7 @@ app.innerHTML = `
       <h2>테마 선택</h2>
       <button id="theme-dialog-close" class="dialog-close-btn" aria-label="닫기">✕</button>
     </div>
-    <p class="theme-dialog-desc">원하는 밴드 테마를 선택하면 전체 UI 및 파트별 멤버 컬러 팔레트가 변경됩니다.</p>
+    <button id="theme-create" class="button primary">+ 테마 제작</button>
     <div id="theme-grid" class="theme-grid"></div>
     <div class="dialog-actions">
       <button id="theme-confirm" class="button primary">완료</button>
@@ -259,6 +191,10 @@ function getStemIconSvg(id: string): string {
       return `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8"/><path d="m22 2-8 8"/><ellipse cx="12" cy="9" rx="10" ry="5"/><path d="M7 13.4v7.9"/><path d="M12 14v8"/><path d="M17 13.4v7.9"/><path d="M2 9v8a10 5 0 0 0 20 0V9"/></svg>`;
     case 'bass':
       return `<svg viewBox="-35 220 400 400" aria-hidden="true" focusable="false" fill="currentColor" stroke="currentColor" stroke-width="8" stroke-linejoin="round"><path d="M68.635,513.758l-16.047,16.047l-7.385-7.385l16.047-16.047L68.635,513.758z M70.965,516.073l-16.047,16.048l7.385,7.385l16.047-16.047L70.965,516.073z M80.688,525.765L64.64,541.813l7.386,7.386l16.048-16.048L80.688,525.765z M74.366,551.555l7.385,7.387l16.051-16.046l-7.385-7.387L74.366,551.555z M612,28.05c-0.021,10.689-6.912,19.605-17.149,22.186l-2.91,0.734c-2.638,0.666-4.917,2.407-6.253,4.775l-34.084,60.421c-2.75,4.527-7.587,7.229-12.943,7.229c-2.336,0-4.601-0.512-6.735-1.52c-2.865-1.354-6.066-2.069-9.255-2.069c-5.784,0-11.223,2.252-15.313,6.342l-8.001,8.001L238.443,400.651c-3.314,7.421-2.811,13.382,1.526,17.718c6.215,6.217,17.009,5.694,33-1.598c0.631-0.273,1.498-0.689,2.749-1.315c5.096-2.493,10.363-2.388,14.875,0.281c5.362,3.171,8.91,9.732,9.26,17.123c0.421,8.874-2.922,16.546-10.517,24.141c-8.877,8.878-29.309,18.901-44.109,24.789c-14.553,5.796-25.327,18.304-28.818,33.457c-5.274,22.95-12.89,41.103-22.637,53.956c-3.195,5.407-7.084,10.417-11.564,14.896C167.995,598.313,149.1,606.142,129,606.144c-0.002,0-0.009,0-0.012,0C108.891,606.146,90,598.32,75.791,584.11l-53.747-53.749C7.828,516.146-0.001,497.246,0,477.144c0.002-20.1,7.83-38.997,22.044-53.209c4.16-4.161,8.776-7.803,13.783-10.88l-0.221-0.207l6.89-3.46c5.333-2.556,10.923-4.479,16.624-5.722l32.552-11.176c21.921-7.537,38.886-24.268,46.543-45.898c10.112-28.591,23.34-48.16,40.437-59.823c0.269-0.183,0.788-0.584,1.522-1.144c32.149-24.478,54.388-29.959,66.105-16.292c1.804,2.107,2.596,4.754,2.29,7.658c-1.052,9.994-16.042,22.718-32.083,34.979c-1.388,1.059-2.584,1.974-3.128,2.428c-4.006,3.345-8.238,10.7-8.579,18.291c-0.227,5.037,1.25,9.183,4.387,12.32c2.751,2.751,6.523,4.188,11.26,4.294l248.65-241.79c2.29-2.218,4.001-4.99,4.953-8.022l1.567-4.989c1.689-5.377,5.248-9.945,10.036-12.903l5.072-3.993l-4.282-5.928c-1.689-2.338-1.164-5.603,1.175-7.292c2.337-1.688,5.604-1.164,7.291,1.175l4.03,5.58l15.746-12.393l-4.291-5.938c-1.689-2.338-1.163-5.603,1.176-7.292c2.337-1.688,5.604-1.164,7.291,1.175l4.038,5.59l15.694-12.352l-4.537-6.281c-1.689-2.338-1.163-5.603,1.174-7.292c2.341-1.688,5.603-1.164,7.292,1.175l4.285,5.932l15.731-12.381l-4.617-6.392c-1.689-2.338-1.163-5.603,1.175-7.292c2.336-1.688,5.604-1.164,7.291,1.175l4.365,6.042l3.901-3.071c4.473-3.697,9.771-5.69,15.229-5.69c1.901,0,3.811,0.243,5.678,0.721C605.559,9.141,612.019,17.569,612,28.05z M232.584,425.755c-3.58-3.579-5.728-7.824-6.46-12.52l-10.534,10.761l-35.482-35.484l31.146-30.286c-3.623-1.229-6.818-3.179-9.47-5.83c-5.224-5.225-7.795-12.2-7.437-20.176c0.434-9.666,5.385-20.051,12.319-25.84c0.717-0.598,1.875-1.484,3.479-2.71c25.482-19.476,28-25.982,28.049-27.717c-7.257-8.062-26.069-1.524-51.688,17.983c-0.949,0.722-1.622,1.229-1.966,1.463c-14.985,10.222-27.258,28.619-36.475,54.677c-8.727,24.653-28.043,43.714-52.997,52.295l-33.452,11.444c-4.695,1.003-9.311,2.543-13.734,4.584l-0.949,0.464c-6.522,3.174-12.411,7.365-17.502,12.457c-12.241,12.241-18.983,28.516-18.984,45.825c0,17.311,6.741,33.587,18.983,45.827l53.746,53.749c12.237,12.235,28.507,18.975,45.814,18.975c0.002,0,0.005,0,0.008,0c17.311-0.003,33.583-6.744,45.825-18.985c3.931-3.932,7.334-8.334,10.112-13.087l0.383-0.654l0.247-0.232c10.947-14.521,17.276-35.087,20.666-49.834c4.259-18.495,17.394-33.754,35.133-40.82c17.713-7.046,34.404-16.284,40.587-22.47c5.514-5.514,7.748-10.376,7.47-16.261c-0.184-3.858-1.81-7.244-4.145-8.626c-1.443-0.854-3.054-0.825-4.924,0.092c-1.427,0.713-2.408,1.182-3.143,1.499C269.796,429.699,246.946,440.118,232.584,425.755z M601.555,28.029c0.008-4.412-2.249-9.707-8.604-11.333c-4.044-1.037-8.133-0.014-11.761,2.981l-89.609,70.528l-0.29,0.172c-2.738,1.635-4.773,4.208-5.728,7.25l-1.568,4.989c-1.473,4.685-4.116,8.967-7.643,12.386L194.982,388.615l20.528,20.528L491.93,126.8l8.04-8.041c6.064-6.062,14.125-9.401,22.698-9.401c4.722,0,9.467,1.062,13.718,3.071c2.269,1.073,5.009,0.353,6.253-1.631l33.949-60.188c2.735-4.85,7.401-8.411,12.8-9.772l2.911-0.734C599.117,38.388,601.545,32.526,601.555,28.029z M151.096,503.437l-34.667-34.667l19.904-19.904L171,483.532L151.096,503.437z M151.095,488.664l5.131-5.132l-19.894-19.895l-5.131,5.132L151.095,488.664z M157.836,465.242l-34.667-34.667l19.904-19.904l34.667,34.668L157.836,465.242z M157.835,450.47l5.131-5.131l-19.894-19.896l-5.131,5.132L157.835,450.47z M184.433,545.078c0.914,8.087-4.922,15.412-13.01,16.329c-0.555,0.063-1.116,0.094-1.671,0.094c0,0,0,0-0.001,0c-7.511-0.001-13.813-5.636-14.657-13.105c-0.442-3.917,0.666-7.774,3.124-10.858c2.457-3.084,5.968-5.026,9.887-5.469c0.553-0.063,1.115-0.095,1.67-0.095C177.285,531.974,183.586,537.608,184.433,545.078z M174.054,546.252c-0.247-2.185-2.086-3.832-4.279-3.832c-0.165,0-0.329,0.008-0.497,0.027c-1.146,0.129-2.173,0.697-2.891,1.6c-0.719,0.901-1.043,2.03-0.913,3.175c0.247,2.186,2.085,3.834,4.277,3.834c0,0,0,0,0.001,0c0.163,0,0.329-0.008,0.495-0.027C172.614,550.761,174.322,548.617,174.054,546.252z M160.042,571.396c0.914,8.089-4.922,15.414-13.011,16.329c-0.554,0.063-1.115,0.094-1.67,0.094c0,0,0,0-0.001,0c-7.511,0-13.813-5.634-14.656-13.104c-0.442-3.917,0.666-7.774,3.123-10.858c2.458-3.084,5.969-5.027,9.887-5.47c0.554-0.063,1.115-0.094,1.67-0.094C152.893,558.293,159.194,563.926,160.042,571.396z M149.661,572.569c-0.247-2.185-2.086-3.832-4.278-3.832c-0.165,0-0.329,0.008-0.498,0.027c-1.145,0.129-2.173,0.697-2.891,1.6c-0.719,0.902-1.043,2.03-0.913,3.175c0.247,2.187,2.085,3.834,4.277,3.834c0.165,0,0.331-0.008,0.498-0.027C148.223,577.078,149.929,574.937,149.661,572.569z"/></svg>`;
+    case 'piano':
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 4v16M12 4v16M17 4v16M5 4v8h4V4m1 0v8h4V4m1 0v8h4V4"/></svg>';
+    case 'other-six':
+      return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></svg>';
     case 'guitar':
     case 'other':
     default:
@@ -270,7 +206,7 @@ interface ABLoop { a: number | null; b: number | null; active: boolean; }
 let abLoop: ABLoop = { a: null, b: null, active: false };
 let lastSelectedId: string | null = null;
 
-let view: View = { tracks: [], selectedId: null, coverPath: null, masterVolume: 1, job: { active: false, stage: '', detail: '', progress: null }, root: '' };
+let view: View = { tracks: [], selectedId: null, coverPath: null, masterVolume: 1, job: { active: false, stage: '', detail: '', progress: null }, root: '', queue: { items: [], paused: false, canAdd: true, error: null } };
 let playback: Playback = { position: 0, duration: 0, speed: 1, playing: false, looping: false, counting: false, error: null };
 let sidebarCollapsed = false;
 let seeking = false;
@@ -278,13 +214,9 @@ let operationBusy = false;
 let settingsQueue = Promise.resolve();
 let masterQueue = Promise.resolve();
 let masterFrame: number | null = null;
-const pendingStemGains: { gain: number; muted: boolean }[] = [
-  { gain: 1, muted: false },
-  { gain: 1, muted: false },
-  { gain: 1, muted: false },
-  { gain: 1, muted: false }
-];
-const stemFrames: (number | null)[] = [null, null, null, null];
+let separationStemCount: 4 | 6 = localStorage.getItem('bandmixer_stem_count') === '6' ? 6 : 4;
+const pendingStemGains = Array.from({ length: 6 }, () => ({ gain: 1, muted: false }));
+const stemFrames: (number | null)[] = Array(6).fill(null);
 
 function applyStemGainPreview(index: number, val: number, isMuted: boolean) {
   pendingStemGains[index] = { gain: val, muted: isMuted };
@@ -300,99 +232,9 @@ function applyStemGainPreview(index: number, val: number, isMuted: boolean) {
 }
 let lastAudioError = '';
 
-let currentThemeId: string = localStorage.getItem('bandmixer_theme') || 'mygo';
-
-function getActiveTheme(): BandTheme {
-  return THEMES.find(t => t.id === currentThemeId) || THEMES[0];
-}
-
-function applyTheme(id: string) {
-  const theme = THEMES.find(t => t.id === id) || THEMES[0];
-  currentThemeId = theme.id;
-  document.documentElement.setAttribute('data-theme', theme.id);
-  localStorage.setItem('bandmixer_theme', theme.id);
-  renderThemeDialog();
-  updateThemeSpeedBlocks();
-}
-
-function renderThemeDialog() {
-  const grid = el('theme-grid');
-  if (!grid) return;
-  grid.replaceChildren();
-
-  THEMES.forEach(theme => {
-    const isSelected = theme.id === currentThemeId;
-    const card = document.createElement('div');
-    card.className = `theme-card ${isSelected ? 'selected' : ''}`;
-    card.setAttribute('role', 'button');
-    card.setAttribute('tabindex', '0');
-    card.setAttribute('aria-pressed', String(isSelected));
-
-    // Top: Title, Swatch, Active Badge
-    const top = document.createElement('div');
-    top.className = 'theme-card-top';
-
-    const left = document.createElement('div');
-    left.className = 'theme-card-left';
-
-    const swatch = document.createElement('span');
-    swatch.className = 'theme-primary-swatch';
-    swatch.style.background = theme.primaryColor;
-
-    const title = document.createElement('span');
-    title.className = 'theme-card-title';
-    title.textContent = theme.name;
-
-    left.append(swatch, title);
-
-    const activeBadge = document.createElement('span');
-    activeBadge.className = 'theme-active-badge';
-    activeBadge.textContent = '✓ 사용 중';
-
-    top.append(left, activeBadge);
-
-    // Bottom: Member palette pills
-    const membersList = document.createElement('div');
-    membersList.className = 'theme-members-list';
-
-    theme.members.forEach(m => {
-      const chip = document.createElement('span');
-      chip.className = 'theme-member-chip';
-      chip.title = `${m.name} (${m.role}): ${m.color}`;
-
-      const dot = document.createElement('span');
-      dot.className = 'theme-member-dot';
-      dot.style.background = m.color;
-
-      const name = document.createElement('span');
-      name.textContent = m.name;
-
-      const role = document.createElement('span');
-      role.className = 'theme-member-role';
-      role.textContent = m.role;
-
-      chip.append(dot, name, role);
-      membersList.append(chip);
-    });
-
-    card.append(top, membersList);
-
-    const selectTheme = () => {
-      applyTheme(theme.id);
-    };
-
-    card.addEventListener('click', selectTheme);
-    card.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        selectTheme();
-      }
-    });
-
-    grid.append(card);
-  });
-}
-
+const themes = mountThemes(() => updateThemeSpeedBlocks(), error => message(error, true));
+const getActiveTheme = themes.getActiveTheme;
+const renderThemeDialog = themes.renderThemeDialog;
 const selected = () => view.tracks.find(t => t.id === view.selectedId);
 const messageNotice = new TimedNotice(() => { el('message').hidden = true; });
 const jobNotice = new TimedNotice(() => { el('job-panel').hidden = true; });
@@ -412,10 +254,14 @@ async function exclusive(work: () => Promise<void>) {
 }
 
 function updateAvailability() {
-  for (const id of ['add-source', 'add-youtube']) {
-    const btn = el<HTMLButtonElement>(id);
-    if (btn) btn.disabled = view.job.active || operationBusy;
-  }
+  const waiting = view.queue.items.some(item => item.state === 'waiting');
+  el<HTMLButtonElement>('add-source').disabled = view.job.active || waiting || operationBusy;
+  el<HTMLButtonElement>('add-youtube').disabled = !view.queue.canAdd || operationBusy;
+  el<HTMLButtonElement>('youtube-confirm').disabled = !view.queue.canAdd || operationBusy;
+  el<HTMLButtonElement>('queue-resume').disabled = view.job.active || !view.queue.canAdd || operationBusy;
+  document.querySelectorAll<HTMLButtonElement>('#queue-items button').forEach(button => {
+    button.disabled = operationBusy || (button.dataset.queueAction === 'retry_queued_youtube' && !view.queue.canAdd);
+  });
   for (const id of ['play', 'repeat', 'restart', 'seek', 'cover', 'open-folder', 'edit-title', 'master-volume', 'ab-set-a', 'ab-set-b']) {
     const btn = el<HTMLButtonElement>(id);
     if (btn) btn.disabled = !selected() || operationBusy;
@@ -426,6 +272,37 @@ function updateAvailability() {
   });
   el<HTMLButtonElement>('cancel').disabled = !view.job.active;
   updateABVisuals();
+}
+
+function renderQueue(queue: YouTubeQueue) {
+  view.queue = queue;
+  const visibleItems = queue.items.filter(item => item.state !== 'complete');
+  el('youtube-queue').hidden = !visibleItems.length && !queue.error;
+  const waiting = queue.items.filter(item => item.state === 'waiting').length;
+  text('queue-title', `유튜브 대기열${waiting ? ` · 대기 ${waiting}` : ''}${queue.paused && waiting ? ' · 멈춤' : ''}`);
+  el('queue-resume').hidden = !waiting || view.job.active;
+  text('queue-error', queue.error || ''); el('queue-error').hidden = !queue.error;
+  const labels = { waiting: '대기', running: '처리 중', complete: '완료', failed: '실패', cancelled: '취소' };
+  const rows = visibleItems.map(item => {
+    const row = document.createElement('li'); row.dataset.state = item.state;
+    const info = document.createElement('div'); info.className = 'queue-item-info';
+    const title = document.createElement('span'); title.textContent = `${item.title} · ${item.stemCount || 4} STEM`; title.title = item.url;
+    const status = document.createElement('span'); status.className = 'queue-state'; status.textContent = labels[item.state];
+    info.append(title, status);
+    if ((item.state === 'failed' || item.state === 'cancelled') && item.detail) {
+      const detail = document.createElement('small'); detail.textContent = briefError(item.detail); info.append(detail);
+    }
+    row.append(info);
+    const addButton = (label: string, command: string) => {
+      const button = document.createElement('button'); button.className = 'button secondary small';
+      button.textContent = label; button.dataset.queueId = item.id; button.dataset.queueAction = command;
+      button.setAttribute('aria-label', `${item.title} ${label}`); row.append(button);
+    };
+    if (item.state === 'failed' || item.state === 'cancelled') addButton('재시도', 'retry_queued_youtube');
+    if (item.state !== 'running' && item.state !== 'complete') addButton('삭제', 'remove_queued_youtube');
+    return row;
+  });
+  el('queue-items').replaceChildren(...rows); updateAvailability();
 }
 
 function renderJob(job: Job) {
@@ -442,6 +319,7 @@ function renderJob(job: Job) {
   progress.hidden = !job.active;
   if (job.progress === null) progress.removeAttribute('value'); else progress.value = job.progress;
   el('job-detail').classList.toggle('error', display.terminal);
+  el('queue-resume').hidden = job.active || !view.queue.items.some(item => item.state === 'waiting');
   updateAvailability();
 }
 
@@ -512,6 +390,7 @@ function render() {
 
   const track = selected();
   if (track?.id !== lastSelectedId) {
+    stemFrames.forEach((frame, index) => { if (frame !== null) cancelAnimationFrame(frame); stemFrames[index] = null; });
     abLoop.a = null;
     abLoop.b = null;
     abLoop.active = false;
@@ -538,18 +417,20 @@ function render() {
   }
 
   const mixer = el('mixer'); mixer.replaceChildren();
-  const english = ['VOCALS', 'DRUMS', 'BASS', track?.fourthLabel === '기타' ? 'GUITAR' : 'OTHER'];
-  const stemIds = ['vocals', 'drums', 'bass', track?.fourthLabel === '기타' ? 'guitar' : 'other'];
-
-  english.forEach((name, i) => {
+  const six = track?.stemCount === 6;
+  mixer.classList.toggle('six-stems', six);
+  const displayParts = six ? DISPLAY_PARTS : PARTS.slice(0, 4);
+  displayParts.forEach(part => {
+    const i = PARTS.indexOf(part);
+    const name = !six && i === 3 && track?.fourthLabel === '기타' ? 'GUITAR' : part.toUpperCase();
+    const stemId = six && part === 'other' ? 'other-six' : name === 'GUITAR' ? 'guitar' : part;
     const available = Boolean(track?.stems[i]);
-    const stemId = stemIds[i];
     const gain = track?.settings.gains[i] ?? 1;
     const isMuted = track?.settings.muted[i] ?? false;
     const initialPct = Math.round(gain * 100);
 
     const card = document.createElement('div');
-    card.className = `stem stem-${i} ${available ? '' : 'unavailable'} ${isMuted ? 'muted' : ''}`;
+    card.className = `stem stem-${i} part-${part} ${available ? '' : 'unavailable'} ${isMuted ? 'muted' : ''}`;
     card.style.setProperty('--stem-volume', `${initialPct}%`);
 
     // Top Header: Left = Icon Box + English Badge, Right = Volume Percentage
@@ -571,7 +452,7 @@ function render() {
     badge.textContent = name;
     meta.append(badge);
 
-    if (name === 'OTHER') {
+    if (name === 'OTHER' && !six) {
       const hint = document.createElement('span');
       hint.className = 'stem-hint';
       hint.textContent = 'GUITAR / PIANO';
@@ -728,7 +609,7 @@ function render() {
   el('rename-box').hidden = true;
   document.querySelector<HTMLElement>('.title-row')!.hidden = false;
 
-  renderJob(view.job); updateTransport(); updateAvailability();
+  renderJob(view.job); renderQueue(view.queue); updateTransport(); updateAvailability();
 }
 
 function saveSetting(change: (s: Settings) => void) {
@@ -913,7 +794,7 @@ el('tracks').addEventListener('click', event => {
 
 async function separate(path: string) {
   if (view.job.active) { message('현재 분리가 끝난 뒤 추가하세요.', true); return; }
-  await invoke('start_separation', { path }); renderJob({ active: true, stage: 'starting', detail: '음원을 준비하고 있습니다.', progress: null });
+  await invoke('start_separation', { path, stemCount: separationStemCount }); renderJob({ active: true, stage: 'starting', detail: '음원을 준비하고 있습니다.', progress: null });
 }
 
 el('add-source').addEventListener('click', () => void exclusive(async () => { const path = await invoke<string | null>('pick_audio'); if (path) await separate(path); }));
@@ -929,10 +810,11 @@ async function deleteTrack(id: string, title: string) {
 }
 
 const youtubeDialog = el<HTMLDialogElement>('youtube-dialog');
-const youtubeUrl = el<HTMLInputElement>('youtube-url');
+const youtubeUrl = el<HTMLTextAreaElement>('youtube-url');
 
 el('add-youtube').addEventListener('click', () => {
   youtubeUrl.value = '';
+  el('youtube-error').hidden = true;
   youtubeDialog.showModal();
   youtubeUrl.focus();
 });
@@ -944,22 +826,48 @@ youtubeDialog.addEventListener('close', () => {
   youtubeUrl.value = '';
 });
 youtubeUrl.addEventListener('keydown', e => {
-  if (e.key === 'Enter') {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();
     el('youtube-confirm').click();
   }
 });
 el('youtube-confirm').addEventListener('click', () => void exclusive(async () => {
   const url = youtubeUrl.value.trim();
-  youtubeUrl.value = '';
-  youtubeDialog.close();
   if (!url) { message('유튜브 URL을 입력하세요.', true); return; }
-  if (!url.startsWith('http://') && !url.startsWith('https://')) { message('올바른 URL(http:// 또는 https://)을 입력하세요.', true); return; }
-  if (view.job.active) { message('현재 분리가 끝난 뒤 추가하세요.', true); return; }
-  await invoke('start_youtube_separation', { url });
-  renderJob({ active: true, stage: 'starting', detail: '유튜브 음원을 준비하고 있습니다.', progress: null });
+  try {
+    view = await invoke<View>('start_youtube_separation', { url, stemCount: separationStemCount });
+    youtubeDialog.close(); render();
+  } catch (error) {
+    text('youtube-error', briefError(String(error))); el('youtube-error').hidden = false;
+  }
 }));
 
+el('queue-resume').addEventListener('click', () => void exclusive(async () => {
+  view = await invoke<View>('resume_youtube_queue'); render();
+}));
+el('queue-items').addEventListener('click', event => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-queue-action]');
+  if (!button) return;
+  void exclusive(async () => {
+    view = await invoke<View>(button.dataset.queueAction!, { id: button.dataset.queueId }); render();
+  });
+});
+
+function renderStemChoice() {
+  document.querySelectorAll<HTMLButtonElement>('#stem-choice button').forEach(button => {
+    button.setAttribute('aria-pressed', String(Number(button.dataset.stems) === separationStemCount));
+  });
+  text('stem-choice-label', `현재 선택: ${separationStemCount} STEM`);
+  renderThemeDialog();
+}
+el('stem-choice').addEventListener('click', event => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-stems]');
+  if (!button) return;
+  const count = Number(button.dataset.stems) === 6 ? 6 : 4;
+  try { localStorage.setItem('bandmixer_stem_count', String(count)); separationStemCount = count; renderStemChoice(); }
+  catch { message('분리 모델 선택을 저장하지 못했습니다.', true); }
+});
+renderStemChoice();
 const themeDialog = el<HTMLDialogElement>('theme-dialog');
 
 el('theme-toggle').addEventListener('click', () => {
@@ -1332,7 +1240,7 @@ async function poll() {
 }
 
 async function initialize() {
-  applyTheme(currentThemeId);
+  themes.applyTheme();
   render();
   if (!isTauri()) {
     message('이 화면은 디자인 미리보기입니다. 음원 분리와 재생은 Windows 앱에서 사용할 수 있습니다.');
@@ -1343,7 +1251,12 @@ async function initialize() {
     }
     return;
   }
-  await listen<Job>('separation-status', event => renderJob(event.payload));
+  const refreshJob = () => void action(async () => {
+    // A new item may have started before a previous runner's notification arrives.
+    const latest = await invoke<View>('library_view'); renderJob(latest.job); renderQueue(latest.queue);
+  });
+  await listen<Job>('separation-status', refreshJob);
+  await listen<YouTubeQueue>('youtube-queue-changed', refreshJob);
   await listen('library-changed', () => void action(async () => {
     await refresh();
     if (!view.selectedId && view.tracks.length) { view = await invoke<View>('select_track', { id: view.tracks[view.tracks.length - 1].id }); render(); }

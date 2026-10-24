@@ -74,8 +74,9 @@ private:
 
 class DemucsEngine {
 public:
-    explicit DemucsEngine(const wchar_t* model_path, int num_threads = 4)
-        : env_(ORT_LOGGING_LEVEL_WARNING, "BandMixerDemucs") {
+    explicit DemucsEngine(const wchar_t* model_path, int num_threads = 4, size_t sources = 4)
+        : env_(ORT_LOGGING_LEVEL_WARNING, "BandMixerDemucs"), sources_(sources) {
+        if (sources_ != 4 && sources_ != 6) throw std::runtime_error("Expected four or six sources");
         session_options_.SetIntraOpNumThreads(num_threads > 0 ? num_threads : 4);
         // The default CPU arena retained nearly 5 GiB on the 8-second PC probe.
         // Release temporary operator buffers instead of retaining the arena high-water mark.
@@ -96,7 +97,7 @@ public:
         // Pre-allocate chunk buffers
         spec_input_buf_.resize(4 * DemucsDSP::kFqBins * DemucsDSP::kTimeFrames); // [1, 4, 2048, 336]
         wave_input_buf_.resize(2 * DemucsDSP::kSegmentSamples);                  // [1, 2, 343980]
-        recombined_buf_.resize(4 * 2 * DemucsDSP::kSegmentSamples);             // [4, 2, 343980]
+        recombined_buf_.resize(sources_ * 2 * DemucsDSP::kSegmentSamples);             // [4, 2, 343980]
     }
 
     void validate_session() {
@@ -153,7 +154,7 @@ public:
             throw std::runtime_error("Output 0 ('spectrogram_out') must be float32");
         }
         auto out0_shape = out0_tensor_info.GetShape();
-        if (out0_shape.size() != 5 || out0_shape[0] != 1 || out0_shape[1] != 4 || out0_shape[2] != 4 || out0_shape[3] != 2048 || out0_shape[4] != 336) {
+        if (out0_shape.size() != 5 || out0_shape[0] != 1 || out0_shape[1] != int64_t(sources_) || out0_shape[2] != 4 || out0_shape[3] != 2048 || out0_shape[4] != 336) {
             throw std::runtime_error("Output 0 shape mismatch, expected [1, 4, 4, 2048, 336]");
         }
 
@@ -168,7 +169,7 @@ public:
             throw std::runtime_error("Output 1 ('waveform_out') must be float32");
         }
         auto out1_shape = out1_tensor_info.GetShape();
-        if (out1_shape.size() != 4 || out1_shape[0] != 1 || out1_shape[1] != 4 || out1_shape[2] != 2 || out1_shape[3] != 343980) {
+        if (out1_shape.size() != 4 || out1_shape[0] != 1 || out1_shape[1] != int64_t(sources_) || out1_shape[2] != 2 || out1_shape[3] != 343980) {
             throw std::runtime_error("Output 1 shape mismatch, expected [1, 4, 2, 343980]");
         }
     }
@@ -177,10 +178,7 @@ public:
         const float* in_l,
         const float* in_r,
         size_t num_frames,
-        float* out_bass_l,   float* out_bass_r,
-        float* out_drums_l,  float* out_drums_r,
-        float* out_other_l,  float* out_other_r,
-        float* out_vocals_l, float* out_vocals_r,
+        float* const* out_parts,
         const DemucsSeparationOptions& opts,
         DemucsProgressCallback progress_cb,
         void* progress_user_data,
@@ -219,8 +217,8 @@ public:
 
         // Output accumulator buffers for full length
         // Sources: 0: Drums, 1: Bass, 2: Other, 3: Vocals (Demucs internal source order)
-        std::vector<std::vector<float>> accum_l(4, std::vector<float>(num_frames, 0.0f));
-        std::vector<std::vector<float>> accum_r(4, std::vector<float>(num_frames, 0.0f));
+        std::vector<std::vector<float>> accum_l(sources_, std::vector<float>(num_frames, 0.0f));
+        std::vector<std::vector<float>> accum_r(sources_, std::vector<float>(num_frames, 0.0f));
 
         std::random_device rd;
         std::mt19937 rng(rd());
@@ -270,8 +268,8 @@ public:
             const size_t shifted_len = num_frames + max_shift - shift_offset;
             const size_t num_chunks = (shifted_len + stride - 1) / stride;
 
-            std::vector<std::vector<float>> shift_out_l(4, std::vector<float>(shifted_len, 0.0f));
-            std::vector<std::vector<float>> shift_out_r(4, std::vector<float>(shifted_len, 0.0f));
+            std::vector<std::vector<float>> shift_out_l(sources_, std::vector<float>(shifted_len, 0.0f));
+            std::vector<std::vector<float>> shift_out_r(sources_, std::vector<float>(shifted_len, 0.0f));
             std::vector<float> sum_weight(shifted_len, 0.0f);
 
             for (size_t chunk_idx = 0; chunk_idx < num_chunks; ++chunk_idx) {
@@ -344,12 +342,12 @@ public:
                 // Backward DSP: iSTFT & branch recombination
                 dsp_.process_chunk_backward(spec_out_ptr, wave_out_ptr,
                                             spec_m, spec_s, wave_m, wave_s,
-                                            recombined_buf_.data());
+                                            recombined_buf_.data(), sources_);
 
                 // Center trim back to chunk_len (matching center_trim(chunk_out, chunk.length))
                 const size_t crop_offset = delta / 2;
 
-                for (size_t s = 0; s < 4; ++s) {
+                for (size_t s = 0; s < sources_; ++s) {
                     const size_t s_stride = 2 * segment;
                     const float* s_recomb_l = recombined_buf_.data() + s * s_stride + crop_offset;
                     const float* s_recomb_r = recombined_buf_.data() + s * s_stride + segment + crop_offset;
@@ -370,7 +368,7 @@ public:
             for (size_t i = 0; i < num_frames; ++i) {
                 float w = sum_weight[unshift_start + i];
                 float inv_w = (w > 1e-8f) ? (1.0f / w) : 1.0f;
-                for (size_t s = 0; s < 4; ++s) {
+                for (size_t s = 0; s < sources_; ++s) {
                     accum_l[s][i] += shift_out_l[s][unshift_start + i] * inv_w;
                     accum_r[s][i] += shift_out_r[s][unshift_start + i] * inv_w;
                 }
@@ -379,27 +377,18 @@ public:
 
         // Average over shifts, denormalize by ref_mean and ref_std
         const float inv_shifts = 1.0f / static_cast<float>(shifts);
-        for (size_t s = 0; s < 4; ++s) {
+        for (size_t s = 0; s < sources_; ++s) {
             for (size_t i = 0; i < num_frames; ++i) {
                 accum_l[s][i] = (accum_l[s][i] * inv_shifts) * ref_std + ref_mean;
                 accum_r[s][i] = (accum_r[s][i] * inv_shifts) * ref_std + ref_mean;
             }
         }
 
-        // Stem Mapping: Demucs sources are [drums(0), bass(1), other(2), vocals(3)]
-        // Target contract: [bass, drums, other, vocals]
-        // Swap 0 (drums) and 1 (bass)
-        std::copy(accum_l[1].begin(), accum_l[1].end(), out_bass_l);
-        std::copy(accum_r[1].begin(), accum_r[1].end(), out_bass_r);
-
-        std::copy(accum_l[0].begin(), accum_l[0].end(), out_drums_l);
-        std::copy(accum_r[0].begin(), accum_r[0].end(), out_drums_r);
-
-        std::copy(accum_l[2].begin(), accum_l[2].end(), out_other_l);
-        std::copy(accum_r[2].begin(), accum_r[2].end(), out_other_r);
-
-        std::copy(accum_l[3].begin(), accum_l[3].end(), out_vocals_l);
-        std::copy(accum_r[3].begin(), accum_r[3].end(), out_vocals_r);
+        constexpr size_t rows[] = {1, 0, 2, 3, 4, 5};
+        for (size_t s = 0; s < sources_; ++s) {
+            std::copy(accum_l[rows[s]].begin(), accum_l[rows[s]].end(), out_parts[s * 2]);
+            std::copy(accum_r[rows[s]].begin(), accum_r[rows[s]].end(), out_parts[s * 2 + 1]);
+        }
 
         if (progress_cb) {
             progress_cb(1.0f, "분리 완료", progress_user_data);
@@ -409,6 +398,7 @@ public:
 
 private:
     Ort::Env env_;
+    size_t sources_;
     Ort::SessionOptions session_options_;
     std::unique_ptr<Ort::Session> session_;
     Ort::MemoryInfo memory_info_{nullptr};
@@ -423,30 +413,17 @@ private:
 
 extern "C" {
 
-DEMUCS_API int demucs_separate_planar_f32(
-    const wchar_t* model_path,
-    const float* in_l,
-    const float* in_r,
-    size_t num_frames,
-    float* out_bass_l,   float* out_bass_r,
-    float* out_drums_l,  float* out_drums_r,
-    float* out_other_l,  float* out_other_r,
-    float* out_vocals_l, float* out_vocals_r,
-    const DemucsSeparationOptions* options,
-    DemucsProgressCallback progress_cb,
-    void* progress_user_data,
-    DemucsCancelCallback cancel_cb,
-    void* cancel_user_data,
-    char* err_buf,
-    size_t err_buf_size
+DEMUCS_API int demucs_separate_sources_f32(
+    const wchar_t* model_path, const float* in_l, const float* in_r, size_t num_frames,
+    float* const* out_parts, size_t source_count,
+    const DemucsSeparationOptions* options, DemucsProgressCallback progress_cb,
+    void* progress_user_data, DemucsCancelCallback cancel_cb, void* cancel_user_data,
+    char* err_buf, size_t err_buf_size
 ) {
-    if (!model_path || !in_l || !in_r || !out_bass_l || !out_bass_r ||
-        !out_drums_l || !out_drums_r || !out_other_l || !out_other_r ||
-        !out_vocals_l || !out_vocals_r) {
-        if (err_buf && err_buf_size > 0) {
-            std::strncpy(err_buf, "Null pointer parameter provided to demucs_separate_planar_f32", err_buf_size - 1);
-            err_buf[err_buf_size - 1] = '\0';
-        }
+    bool valid = model_path && in_l && in_r && out_parts && (source_count == 4 || source_count == 6);
+    if (valid) for (size_t i = 0; i < source_count * 2; ++i) valid = valid && out_parts[i];
+    if (!valid) {
+        if (err_buf && err_buf_size) { std::strncpy(err_buf, "Invalid source buffers/count", err_buf_size - 1); err_buf[err_buf_size - 1] = 0; }
         return -1;
     }
 
@@ -466,7 +443,7 @@ DEMUCS_API int demucs_separate_planar_f32(
             opts.num_threads = 4;
         }
 
-        bandmixer::DemucsEngine engine(model_path, opts.num_threads);
+        bandmixer::DemucsEngine engine(model_path, opts.num_threads, source_count);
 
         // Check cancellation again immediately after session load before computation
         if (cancel_cb && cancel_cb(cancel_user_data)) {
@@ -475,10 +452,7 @@ DEMUCS_API int demucs_separate_planar_f32(
 
         return engine.separate(
             in_l, in_r, num_frames,
-            out_bass_l, out_bass_r,
-            out_drums_l, out_drums_r,
-            out_other_l, out_other_r,
-            out_vocals_l, out_vocals_r,
+            out_parts,
             opts,
             progress_cb, progress_user_data,
             cancel_cb, cancel_user_data
@@ -496,6 +470,28 @@ DEMUCS_API int demucs_separate_planar_f32(
         }
         return -1;
     }
+}
+
+DEMUCS_API int demucs_separate_planar_f32(
+    const wchar_t* model_path,
+    const float* in_l,
+    const float* in_r,
+    size_t num_frames,
+    float* out_bass_l,   float* out_bass_r,
+    float* out_drums_l,  float* out_drums_r,
+    float* out_other_l,  float* out_other_r,
+    float* out_vocals_l, float* out_vocals_r,
+    const DemucsSeparationOptions* options,
+    DemucsProgressCallback progress_cb,
+    void* progress_user_data,
+    DemucsCancelCallback cancel_cb,
+    void* cancel_user_data,
+    char* err_buf,
+    size_t err_buf_size
+) {
+    float* parts[] = {out_bass_l, out_bass_r, out_drums_l, out_drums_r, out_other_l, out_other_r, out_vocals_l, out_vocals_r};
+    return demucs_separate_sources_f32(model_path, in_l, in_r, num_frames, parts, 4,
+        options, progress_cb, progress_user_data, cancel_cb, cancel_user_data, err_buf, err_buf_size);
 }
 
 } // extern "C"

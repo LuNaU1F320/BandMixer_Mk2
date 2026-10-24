@@ -20,14 +20,14 @@ def main():
     parser.parse_args()
     runtime = RESOURCES / 'runtime'
     runtime.mkdir(parents=True, exist_ok=True)
-    model = LOCK['model']
-    destination = RESOURCES / 'models' / model['file']
-    if not destination.is_file() or digest(destination) != model['sha256']:
-        source = ROOT / 'artifacts' / model['file']
-        verified(source, model['sha256'])
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, destination)
-    verified(destination, model['sha256'])
+    for model in (LOCK['model'], LOCK['model6']):
+        destination = RESOURCES / 'models' / model['file']
+        if not destination.is_file() or digest(destination) != model['sha256']:
+            source = ROOT / 'artifacts' / model['file']
+            verified(source, model['sha256'])
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, destination)
+        verified(destination, model['sha256'])
     ort = ROOT / 'native/vendor/onnxruntime'
     if not (ort / 'include/onnxruntime_cxx_api.h').is_file():
         previous = WORKSPACE / 'ios/build/deps/onnxruntime-win-x64-1.17.1'

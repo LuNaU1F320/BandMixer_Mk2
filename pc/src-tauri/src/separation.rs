@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use std::{ffi::{c_char, c_void, CStr}, fs, io::{BufRead, Read, Write}, os::windows::ffi::OsStrExt,
     path::{Path, PathBuf}, process::{Command, Stdio}};
 
-const STEMS: [&str; 4] = ["vocals", "drums", "bass", "other"];
+const STEMS: [&str; 6] = crate::library::STEMS;
 const MODEL_HASH: &str = "25f3bdcb79ed9abc22b347dc65b9662ce6f8f7e266397862cfeed1716f63763d";
 
 #[repr(C)]
@@ -13,9 +13,8 @@ struct DemucsSeparationOptions { shifts: i32, overlap: f32, fixed_shift_offset: 
 type Progress = Option<unsafe extern "C" fn(f32, *const c_char, *mut c_void)>;
 type Cancel = Option<unsafe extern "C" fn(*mut c_void) -> i32>;
 extern "C" {
-    fn demucs_separate_planar_f32(model: *const u16, left: *const f32, right: *const f32, frames: usize,
-        bass_l: *mut f32, bass_r: *mut f32, drums_l: *mut f32, drums_r: *mut f32,
-        other_l: *mut f32, other_r: *mut f32, vocals_l: *mut f32, vocals_r: *mut f32,
+    fn demucs_separate_sources_f32(model: *const u16, left: *const f32, right: *const f32, frames: usize,
+        out_parts: *const *mut f32, source_count: usize,
         options: *const DemucsSeparationOptions, progress: Progress, progress_context: *mut c_void,
         cancel: Cancel, cancel_context: *mut c_void, error: *mut c_char, capacity: usize) -> i32;
 }
@@ -128,9 +127,11 @@ fn hash_file(path: &Path) -> Result<String, String> {
     loop { let n = file.read(&mut block).map_err(|e| e.to_string())?; if n == 0 { break; } hash.update(&block[..n]); }
     Ok(format!("{:x}",hash.finalize()))
 }
-fn separate(source: &Path, output: &Path, resources: &Path, ffmpeg: &Path) -> Result<(), String> {
-    let model = resources.join("resources/models/htdemucs_core_fp32.onnx");
-    if hash_file(&model)? != MODEL_HASH { return Err("분리 모델 해시가 일치하지 않습니다.".into()); }
+fn separate(source: &Path, output: &Path, resources: &Path, ffmpeg: &Path, stem_count: usize) -> Result<(), String> {
+    crate::library::validate_stem_count(stem_count)?;
+    let (filename, expected_hash) = if stem_count == 6 { ("htdemucs_6s_core_fp32.onnx", "c7a833f541da2204bd5b9764a8c71d23c4d09f47dfecba3c9c1b9fdf385cc9e8") } else { ("htdemucs_core_fp32.onnx", MODEL_HASH) };
+    let model = resources.join("resources/models").join(filename);
+    if hash_file(&model)? != expected_hash { return Err("분리 모델 해시가 일치하지 않습니다.".into()); }
     emit("decoding", "원곡을 스테레오 44.1kHz로 읽고 있습니다.", None);
     let input = decode(ffmpeg, source, &output.join("input.f32"))?;
     let frames = input.len()/2;
@@ -138,19 +139,19 @@ fn separate(source: &Path, output: &Path, resources: &Path, ffmpeg: &Path) -> Re
     let mut right = Vec::with_capacity(frames);
     for pair in input.chunks_exact(2) { left.push(pair[0]); right.push(pair[1]); }
     drop(input);
-    let mut parts: Vec<Vec<f32>> = (0..8).map(|_| vec![0.0;frames]).collect();
+    let mut parts: Vec<Vec<f32>> = (0..stem_count*2).map(|_| vec![0.0;frames]).collect();
     let pointers: Vec<_> = parts.iter_mut().map(|p| p.as_mut_ptr()).collect();
     let model_wide: Vec<u16> = model.as_os_str().encode_wide().chain(Some(0)).collect();
     let options = DemucsSeparationOptions { shifts:1, overlap:0.25, fixed_shift_offset:-1, num_threads:4 };
     let mut error = [0i8;1024];
-    let code = unsafe { demucs_separate_planar_f32(model_wide.as_ptr(),left.as_ptr(),right.as_ptr(),frames,
-        pointers[0],pointers[1],pointers[2],pointers[3],pointers[4],pointers[5],pointers[6],pointers[7],
+    let code = unsafe { demucs_separate_sources_f32(model_wide.as_ptr(),left.as_ptr(),right.as_ptr(),frames,
+        pointers.as_ptr(),stem_count,
         &options,Some(native_progress),std::ptr::null_mut(),None,std::ptr::null_mut(),error.as_mut_ptr(),error.len()) };
     if code != 0 { return Err(unsafe { CStr::from_ptr(error.as_ptr()) }.to_string_lossy().into_owned()); }
     drop(left); drop(right);
     // Native ABI order is bass, drums, other, vocals. UI/storage order is unchanged.
-    for (index, native_index) in [3usize,1,0,2].into_iter().enumerate() {
-        emit("writing", &format!("파트 저장 중 ({}/4)",index+1),Some(0.8+index as f32*0.05));
+    for (index, native_index) in [3usize,1,0,2,4,5][..stem_count].iter().copied().enumerate() {
+        emit("writing", &format!("파트 저장 중 ({}/{})",index+1,stem_count),Some(0.8+index as f32*0.2/stem_count as f32));
         let samples: Vec<f32> = parts[native_index*2].iter().zip(&parts[native_index*2+1]).flat_map(|(&l,&r)|[l,r]).collect();
         encode(ffmpeg,&samples,&output.join(format!("{}.mp3",STEMS[index])))?;
     }
@@ -187,7 +188,7 @@ fn supported(path: &Path) -> Result<(),String> {
     if !path.is_file() || !["wav","mp3","flac","ogg"].contains(&ext.as_str()) { return Err("WAV·MP3·FLAC·OGG 파일만 지원합니다.".into()); }
     Ok(())
 }
-fn youtube_id(value: &str) -> Result<String,String> {
+pub(crate) fn youtube_id(value: &str) -> Result<String,String> {
     let url = url::Url::parse(value).map_err(|_|"올바른 유튜브 링크를 입력하세요.")?;
     let segments: Vec<_> = url.path().trim_matches('/').split('/').collect();
     let id = match url.host_str().unwrap_or("") {
@@ -264,12 +265,14 @@ fn execute(request:&Value, resources:&Path) -> Result<(),String> {
     fs::create_dir_all(&output).map_err(|e|e.to_string())?;
     let runtime=resources.join("resources/runtime");
     let ffmpeg=runtime.join("ffmpeg.exe");
+    let stem_count = request.get("stemCount").and_then(Value::as_u64).unwrap_or(4) as usize;
+    crate::library::validate_stem_count(stem_count)?;
     match request["mode"].as_str().unwrap_or("") {
-        "separate" => { let source=Path::new(request["source"].as_str().ok_or("입력 경로가 없습니다.")?); supported(source)?; separate(source,&output,resources,&ffmpeg) },
+        "separate" => { let source=Path::new(request["source"].as_str().ok_or("입력 경로가 없습니다.")?); supported(source)?; separate(source,&output,resources,&ffmpeg,stem_count) },
         "youtube" => {
             let root=PathBuf::from(request["downloadCache"].as_str().ok_or("캐시 경로가 없습니다.")?);
             let source=download(request["source"].as_str().ok_or("URL이 없습니다.")?,&output,&root,&runtime)?;
-            separate(&source,&output,resources,&ffmpeg)
+            separate(&source,&output,resources,&ffmpeg,stem_count)
         },
         "import" => import_parts(&request["source"],&output,request["allowPad"].as_bool().unwrap_or(false),&ffmpeg),
         _=>Err("알 수 없는 작업 종류입니다.".into())

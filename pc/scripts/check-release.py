@@ -13,6 +13,7 @@ for key in config['bundle']['resources']:
 if json.loads((ROOT / 'src-tauri/tauri.offline.conf.json').read_text())['bundle']['windows']['webviewInstallMode']['type'] != 'offlineInstaller':
     raise SystemExit('WebView2 offline installer must remain included')
 checks = {RESOURCES / 'models' / lock['model']['file']: lock['model']['sha256'], RESOURCES / 'runtime/yt-dlp.exe': lock['downloader']['sha256']}
+checks[RESOURCES / 'models' / lock['model6']['file']] = lock['model6']['sha256']
 checks.update({RESOURCES / 'native' / name: value for name, value in lock['onnxruntime']['files'].items()})
 for path, expected in checks.items():
     with path.open('rb') as stream:

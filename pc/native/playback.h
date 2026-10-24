@@ -9,6 +9,7 @@ bm_engine* bm_create(int offline);
 void bm_destroy(bm_engine*);
 const char* bm_error(bm_engine*);
 int bm_load(bm_engine*, const char* const paths[4]);
+int bm_load_parts(bm_engine*, const char* const* paths, uint32_t count);
 int bm_play(bm_engine*, int bpm);
 void bm_pause(bm_engine*);
 void bm_seek(bm_engine*, double seconds);

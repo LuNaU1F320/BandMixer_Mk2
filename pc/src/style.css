@@ -1,349 +1,10 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap');
+:root { --sidebar-width: 270px; font-family: Inter, "Noto Sans KR", system-ui, sans-serif; color: var(--text-primary); background: var(--bg-main); font-synthesis: none; font-size: 14px; }
 
-:root,
-[data-theme="mygo"] {
-  font-family: Inter, "Noto Sans KR", system-ui, sans-serif;
-  color: var(--text-primary);
-  background: var(--bg-main);
-  font-synthesis: none;
-  font-size: 14px;
-  color-scheme: light;
-
-  /* Theme Brand Colors - MyGO!!!!! (#3388BB) */
-  --theme-primary: #3388BB;
-  --theme-primary-hover: #2772a0;
-  --theme-primary-active: #1d5b82;
-  --theme-light: #e4f0f7;
-  --theme-subtle: #f0f6fa;
-  --theme-shadow: rgba(23, 50, 70, 0.08);
-
-  /* Character Stems - MyGO!!!!! */
-  /* Vocals: Tomori (#77BBDD) */
-  --vocal-color: #77BBDD;
-  --vocal-subtle: rgba(119, 187, 221, 0.16);
-  --vocal-badge-text: #4098c8;
-  --vocal-badge-bg: #ebf5fb;
-  --vocal-badge-border: #cbe2f2;
-
-  /* Drums: Taki (#7777AA) */
-  --drum-color: #7777AA;
-  --drum-subtle: rgba(119, 119, 170, 0.16);
-  --drum-badge-text: #60609a;
-  --drum-badge-bg: #f0f0f8;
-  --drum-badge-border: #d4d4ea;
-
-  /* Bass: Soyo (#FFBB12) */
-  --bass-color: #FFBB12;
-  --bass-subtle: rgba(255, 187, 18, 0.16);
-  --bass-badge-text: #f09e00;
-  --bass-badge-bg: #fdf7eb;
-  --bass-badge-border: #fae5be;
-
-  /* Guitar/Other: Anon Color 1 (#FF8899) & Raana Color 2 (#77DD77) */
-  --guitar-color-1: #FF8899;
-  --guitar-color-1-subtle: rgba(255, 136, 153, 0.16);
-  --guitar-color-2: #77DD77;
-  --guitar-color-2-subtle: rgba(119, 221, 119, 0.16);
-  --guitar-color-2-text: #349b52;
-  --guitar-color-2-bg: #ECFAEF;
-  --guitar-color-2-border: #BCEFC4;
-  --guitar-stripe: linear-gradient(90deg, #FF8899 45%, #77DD77 55%);
-  --seek-track-bg: linear-gradient(90deg, #77BBDD, #3388BB);
-
-  /* Neutral Surface & Border System */
-  --bg-main: #eef4f9;
-  --bg-sidebar: #e4edf4;
-  --bg-card: #ffffff;
-  --border: #cadbe7;
-  --border-light: #dbe7f0;
-  --muted: #5d778b;
-  --text-primary: #173246;
-  --text-secondary: #3d5e75;
-
-  /* Backward Compatibility Aliases */
-  --mygo-blue: var(--theme-primary);
-  --mygo-blue-hover: var(--theme-primary-hover);
-  --mygo-blue-active: var(--theme-primary-active);
-  --mygo-light: var(--theme-light);
-  --mygo-subtle: var(--theme-subtle);
-  --tomori-sky: var(--vocal-color);
-  --taki-purple: var(--drum-color);
-  --soyo-yellow: var(--bass-color);
-  --anon-pink: var(--guitar-color-1);
-  --raana-green: var(--guitar-color-2);
-  --guitar-badge-color: #48B8A0;
-
-  /* Layout dimensions */
-  --sidebar-width: 270px;
-}
-
-[data-theme="ave-mujica"] {
-  color-scheme: dark;
-
-  /* Theme Brand Colors - Ave Mujica (#881144 Gothic / Dark Wine) */
-  --theme-primary: #a31c58;
-  --theme-primary-hover: #be2569;
-  --theme-primary-active: #820f42;
-  --theme-light: #321524;
-  --theme-subtle: #240d1a;
-  --theme-shadow: rgba(0, 0, 0, 0.4);
-  --seek-track-bg: linear-gradient(90deg, #7799CC, #881144);
-
-  /* Character Stems - Ave Mujica */
-  /* Vocals: Uika (#BB9955) */
-  --vocal-color: #D4B066;
-  --vocal-subtle: rgba(212, 176, 102, 0.18);
-  --vocal-badge-text: #E5C37E;
-  --vocal-badge-bg: #2d2417;
-  --vocal-badge-border: #624f2b;
-
-  /* Drums: Nyamu (#AA4477) */
-  --drum-color: #C2568E;
-  --drum-subtle: rgba(194, 86, 142, 0.18);
-  --drum-badge-text: #E073AD;
-  --drum-badge-bg: #2f1725;
-  --drum-badge-border: #632b4a;
-
-  /* Bass: Umiri (#335566) - Slate Cyan */
-  --bass-color: #4E8096;
-  --bass-subtle: rgba(78, 128, 150, 0.20);
-  --bass-badge-text: #78A8BE;
-  --bass-badge-bg: #15242b;
-  --bass-badge-border: #2f505f;
-
-  /* Guitar/Other: Mutsumi Color 1 (#779977) & Sakiko Color 2 (#7799CC) */
-  --guitar-color-1: #779977;
-  --guitar-color-1-subtle: rgba(119, 153, 119, 0.20);
-  --guitar-color-2: #7799CC;
-  --guitar-color-2-subtle: rgba(119, 153, 204, 0.20);
-  --guitar-color-2-text: #96B7E8;
-  --guitar-color-2-bg: #162230;
-  --guitar-color-2-border: #2e4460;
-  --guitar-stripe: linear-gradient(90deg, #779977 45%, #7799CC 55%);
-
-  /* Neutral Surface & Border System (Gothic Velvet Dark) */
-  --bg-main: #181116;
-  --bg-sidebar: #130c11;
-  --bg-card: #22161f;
-  --border: #422535;
-  --border-light: #321927;
-  --muted: #8e6c80;
-  --text-primary: #f5e6ee;
-  --text-secondary: #c2a3b5;
-
-  --mygo-blue: var(--theme-primary);
-  --mygo-blue-hover: var(--theme-primary-hover);
-  --mygo-blue-active: var(--theme-primary-active);
-  --mygo-light: var(--theme-light);
-  --mygo-subtle: var(--theme-subtle);
-  --tomori-sky: var(--vocal-color);
-  --taki-purple: var(--drum-color);
-  --soyo-yellow: var(--bass-color);
-  --anon-pink: var(--guitar-color-1);
-  --raana-green: var(--guitar-color-2);
-  --guitar-badge-color: #8EB1E0;
-}
-
-[data-theme="yumemita"] {
-  color-scheme: light;
-
-  /* Theme Brand Colors - 夢限大みゅーたいぷ (#FF7788 Pop / Pastel Pink) */
-  --theme-primary: #ff687c;
-  --theme-primary-hover: #f74d64;
-  --theme-primary-active: #d6324a;
-  --theme-light: #ffe5eb;
-  --theme-subtle: #fff2f5;
-  --theme-shadow: rgba(120, 30, 50, 0.08);
-  --seek-track-bg: linear-gradient(90deg, #FFEE55, #FF7788);
-
-  /* Character Stems - 夢限大みゅーたいぷ */
-  /* Vocals: Arare (#FFEE55) */
-  --vocal-color: #E2A000;
-  --vocal-subtle: rgba(255, 238, 85, 0.24);
-  --vocal-badge-text: #AD7800;
-  --vocal-badge-bg: #fffde6;
-  --vocal-badge-border: #f7e477;
-
-  /* Drums: Yuno (DJ·MP #EE5577) */
-  --drum-color: #EE5577;
-  --drum-subtle: rgba(238, 85, 119, 0.16);
-  --drum-badge-text: #D53258;
-  --drum-badge-bg: #fdf0f3;
-  --drum-badge-border: #f7c0cc;
-
-  /* Bass: Ritsu (#4477CC) */
-  --bass-color: #4477CC;
-  --bass-subtle: rgba(68, 119, 204, 0.16);
-  --bass-badge-text: #2B60B7;
-  --bass-badge-bg: #f0f5fc;
-  --bass-badge-border: #bbd3f7;
-
-  /* Guitar/Other: Nonoka Color 1 (#FF7799) & Miyako Color 2 (#9977CC) */
-  --guitar-color-1: #FF7799;
-  --guitar-color-1-subtle: rgba(255, 119, 153, 0.16);
-  --guitar-color-2: #9977CC;
-  --guitar-color-2-subtle: rgba(153, 119, 204, 0.16);
-  --guitar-color-2-text: #825DB7;
-  --guitar-color-2-bg: #f7f2fc;
-  --guitar-color-2-border: #dacef2;
-  --guitar-stripe: linear-gradient(90deg, #FF7799 45%, #9977CC 55%);
-
-  /* Neutral Surface & Border System (Pastel Pink) */
-  --bg-main: #fff5f7;
-  --bg-sidebar: #fdebed;
-  --bg-card: #ffffff;
-  --border: #f8ccd5;
-  --border-light: #fbe3e8;
-  --muted: #9c6775;
-  --text-primary: #451b25;
-  --text-secondary: #763b4b;
-
-  --mygo-blue: var(--theme-primary);
-  --mygo-blue-hover: var(--theme-primary-hover);
-  --mygo-blue-active: var(--theme-primary-active);
-  --mygo-light: var(--theme-light);
-  --mygo-subtle: var(--theme-subtle);
-  --tomori-sky: var(--vocal-color);
-  --taki-purple: var(--drum-color);
-  --soyo-yellow: var(--bass-color);
-  --anon-pink: var(--guitar-color-1);
-  --raana-green: var(--guitar-color-2);
-  --guitar-badge-color: #9977CC;
-}
-
-[data-theme="millsage"] {
-  color-scheme: light;
-
-  /* Theme Brand Colors - millsage (#AA22EE Vivid Violet) */
-  --theme-primary: #9e1fe2;
-  --theme-primary-hover: #8610c8;
-  --theme-primary-active: #6c06a3;
-  --theme-light: #edd8fb;
-  --theme-subtle: #f8f0ff;
-  --theme-shadow: rgba(80, 20, 120, 0.08);
-  --seek-track-bg: linear-gradient(90deg, #77FFFF, #AA22EE);
-
-  /* Character Stems - millsage */
-  /* Vocals: Hotaru (#99FF99) */
-  --vocal-color: #26A85B;
-  --vocal-subtle: rgba(153, 255, 153, 0.22);
-  --vocal-badge-text: #198846;
-  --vocal-badge-bg: #eefbee;
-  --vocal-badge-border: #b5f0bd;
-
-  /* Drums: Houka (#EE99EE) */
-  --drum-color: #D36BD3;
-  --drum-subtle: rgba(238, 153, 238, 0.18);
-  --drum-badge-text: #BA48BA;
-  --drum-badge-bg: #fcf2fc;
-  --drum-badge-border: #f1c5f1;
-
-  /* Bass: Mahoro (#77FFFF) */
-  --bass-color: #00AFAF;
-  --bass-subtle: rgba(119, 255, 255, 0.22);
-  --bass-badge-text: #008787;
-  --bass-badge-bg: #eefcfc;
-  --bass-badge-border: #adf0f0;
-
-  /* Guitar/Other: Natsume Color 1 (#FF4444) & Nagi Color 2 (#5555FF) */
-  --guitar-color-1: #FF4444;
-  --guitar-color-1-subtle: rgba(255, 68, 68, 0.16);
-  --guitar-color-2: #5555FF;
-  --guitar-color-2-subtle: rgba(85, 85, 255, 0.16);
-  --guitar-color-2-text: #3737E5;
-  --guitar-color-2-bg: #f1f1ff;
-  --guitar-color-2-border: #c6c6ff;
-  --guitar-stripe: linear-gradient(90deg, #FF4444 45%, #5555FF 55%);
-
-  /* Neutral Surface & Border System (Neo Violet) */
-  --bg-main: #f6f1fc;
-  --bg-sidebar: #eee5f7;
-  --bg-card: #ffffff;
-  --border: #d9c8eb;
-  --border-light: #e9dcf7;
-  --muted: #7f629c;
-  --text-primary: #2b1740;
-  --text-secondary: #563973;
-
-  --mygo-blue: var(--theme-primary);
-  --mygo-blue-hover: var(--theme-primary-hover);
-  --mygo-blue-active: var(--theme-primary-active);
-  --mygo-light: var(--theme-light);
-  --mygo-subtle: var(--theme-subtle);
-  --tomori-sky: var(--vocal-color);
-  --taki-purple: var(--drum-color);
-  --soyo-yellow: var(--bass-color);
-  --anon-pink: var(--guitar-color-1);
-  --raana-green: var(--guitar-color-2);
-  --guitar-badge-color: #7777FF;
-}
-
-[data-theme="dumb-rock"] {
-  color-scheme: light;
-
-  /* Theme Brand Colors - 一家Dumb Rock! (#FFAA33 Energetic Orange) */
-  --theme-primary: #f08b16;
-  --theme-primary-hover: #d67406;
-  --theme-primary-active: #b55c00;
-  --theme-light: #fdeedb;
-  --theme-subtle: #fff8ed;
-  --theme-shadow: rgba(100, 50, 10, 0.08);
-  --seek-track-bg: linear-gradient(90deg, #FF7700, #FFAA33);
-
-  /* Character Stems - 一家Dumb Rock! */
-  /* Vocals: Raika (#FF7700) */
-  --vocal-color: #F56B00;
-  --vocal-subtle: rgba(255, 119, 0, 0.16);
-  --vocal-badge-text: #CF5200;
-  --vocal-badge-bg: #fff2e8;
-  --vocal-badge-border: #ffcfad;
-
-  /* Drums: Chieri (#FF55AA) */
-  --drum-color: #F5459E;
-  --drum-subtle: rgba(255, 85, 170, 0.16);
-  --drum-badge-text: #D92783;
-  --drum-badge-bg: #fdf0f6;
-  --drum-badge-border: #fbc5df;
-
-  /* Bass: Yomogi (#448888) */
-  --bass-color: #3C8080;
-  --bass-subtle: rgba(68, 136, 136, 0.16);
-  --bass-badge-text: #2A6A6A;
-  --bass-badge-bg: #eef5f5;
-  --bass-badge-border: #b5d5d5;
-
-  /* Guitar/Other: Miku Color 1 (#22CCFF) & Shizuku Color 2 (#9999FF) */
-  --guitar-color-1: #12B4EA;
-  --guitar-color-1-subtle: rgba(18, 180, 234, 0.16);
-  --guitar-color-2: #7A7AEE;
-  --guitar-color-2-subtle: rgba(122, 122, 238, 0.16);
-  --guitar-color-2-text: #5959DD;
-  --guitar-color-2-bg: #f2f2fd;
-  --guitar-color-2-border: #cecefe;
-  --guitar-stripe: linear-gradient(90deg, #12B4EA 45%, #7A7AEE 55%);
-
-  /* Neutral Surface & Border System (Warm Sand & Amber) */
-  --bg-main: #fbf5ed;
-  --bg-sidebar: #f5ebd8;
-  --bg-card: #ffffff;
-  --border: #ebd5b4;
-  --border-light: #f4e5ce;
-  --muted: #94704e;
-  --text-primary: #3d2511;
-  --text-secondary: #694425;
-
-  --mygo-blue: var(--theme-primary);
-  --mygo-blue-hover: var(--theme-primary-hover);
-  --mygo-blue-active: var(--theme-primary-active);
-  --mygo-light: var(--theme-light);
-  --mygo-subtle: var(--theme-subtle);
-  --tomori-sky: var(--vocal-color);
-  --taki-purple: var(--drum-color);
-  --soyo-yellow: var(--bass-color);
-  --anon-pink: var(--guitar-color-1);
-  --raana-green: var(--guitar-color-2);
-  --guitar-badge-color: #7A7AEE;
-}
+.model-label { font-size: 12px; color: var(--text-secondary); }
+.stem-choice { display: flex; background: var(--bg-main); border-radius: 18px; padding: 3px; }
+.stem-choice button { flex: 1; border: 0; border-radius: 15px; background: transparent; color: var(--muted); padding: 5px; font-size: 12px; }
+.stem-choice button[aria-pressed="true"] { background: var(--bg-card); color: var(--text-primary); box-shadow: 0 1px 3px var(--theme-shadow); }
 
 * {
   box-sizing: border-box;
@@ -789,8 +450,8 @@ h1 { font-size: 18px; font-weight: 700; letter-spacing: -.5px; margin: 1px 0; ov
   --stem-badge-bg: var(--bass-badge-bg);
   --stem-badge-border: var(--bass-badge-border);
 }
-.stem-3,
-.stem.other {
+.mixer:not(.six-stems) .stem-3,
+.mixer:not(.six-stems) .stem.other {
   --icon-color: var(--guitar-color-1);
   --number-color: var(--guitar-color-2);
   --track-color: var(--guitar-color-2);
@@ -832,8 +493,8 @@ h1 { font-size: 18px; font-weight: 700; letter-spacing: -.5px; margin: 1px 0; ov
   border-radius: 9px 9px 0 0;
   background: var(--stem-color);
 }
-.stem-3::before,
-.stem.other::before {
+.mixer:not(.six-stems) .stem-3::before,
+.mixer:not(.six-stems) .stem.other::before {
   background: var(--stripe, var(--guitar-stripe));
 }
 
@@ -872,8 +533,8 @@ h1 { font-size: 18px; font-weight: 700; letter-spacing: -.5px; margin: 1px 0; ov
   background: var(--stem-subtle);
   transition: filter .15s ease, opacity .15s ease;
 }
-.stem-3 .stem-icon,
-.stem.other .stem-icon {
+.mixer:not(.six-stems) .stem-3 .stem-icon,
+.mixer:not(.six-stems) .stem.other .stem-icon {
   color: var(--guitar-color-1);
   background: var(--guitar-color-1-subtle);
 }
@@ -895,8 +556,8 @@ h1 { font-size: 18px; font-weight: 700; letter-spacing: -.5px; margin: 1px 0; ov
   white-space: nowrap;
   line-height: 1.2;
 }
-.stem-3 .stem-badge,
-.stem.other .stem-badge {
+.mixer:not(.six-stems) .stem-3 .stem-badge,
+.mixer:not(.six-stems) .stem.other .stem-badge {
   color: var(--guitar-color-1);
   background: var(--guitar-color-1-subtle);
   border-color: var(--guitar-color-1);
@@ -967,8 +628,8 @@ h1 { font-size: 18px; font-weight: 700; letter-spacing: -.5px; margin: 1px 0; ov
   background: var(--stem-color);
   transition: opacity .15s ease;
 }
-.stem-3 .stem-slider-fill,
-.stem.other .stem-slider-fill {
+.mixer:not(.six-stems) .stem-3 .stem-slider-fill,
+.mixer:not(.six-stems) .stem.other .stem-slider-fill {
   background: var(--track-color, #77DD77);
 }
 .stem-slider-fill::after {
@@ -1085,8 +746,8 @@ h1 { font-size: 18px; font-weight: 700; letter-spacing: -.5px; margin: 1px 0; ov
   color: var(--text-primary);
   font-weight: 800;
 }
-.stem-3 .stem-quick-btn.active,
-.stem.other .stem-quick-btn.active {
+.mixer:not(.six-stems) .stem-3 .stem-quick-btn.active,
+.mixer:not(.six-stems) .stem.other .stem-quick-btn.active {
   background: var(--guitar-color-2-subtle, rgba(119, 221, 119, 0.16));
   border-color: var(--guitar-color-2, #77DD77);
 }
@@ -1098,14 +759,14 @@ h1 { font-size: 18px; font-weight: 700; letter-spacing: -.5px; margin: 1px 0; ov
 }
 
 .stem.muted::before,
-.stem-3.muted::before,
-.stem.other.muted::before {
+.mixer:not(.six-stems) .stem-3.muted::before,
+.mixer:not(.six-stems) .stem.other.muted::before {
   background: #b0c0ce;
 }
 
 .stem.muted .stem-icon,
-.stem-3.muted .stem-icon,
-.stem.other.muted .stem-icon {
+.mixer:not(.six-stems) .stem-3.muted .stem-icon,
+.mixer:not(.six-stems) .stem.other.muted .stem-icon {
   filter: grayscale(1);
   opacity: .55;
   color: #7d93a6;
@@ -1113,8 +774,8 @@ h1 { font-size: 18px; font-weight: 700; letter-spacing: -.5px; margin: 1px 0; ov
 }
 
 .stem.muted .stem-badge,
-.stem-3.muted .stem-badge,
-.stem.other.muted .stem-badge {
+.mixer:not(.six-stems) .stem-3.muted .stem-badge,
+.mixer:not(.six-stems) .stem.other.muted .stem-badge {
   color: #7d93a6;
   background: #edf2f7;
   border-color: #cbd7e2;
@@ -1131,8 +792,8 @@ h1 { font-size: 18px; font-weight: 700; letter-spacing: -.5px; margin: 1px 0; ov
 }
 
 .stem.muted .stem-slider-fill,
-.stem-3.muted .stem-slider-fill,
-.stem.other.muted .stem-slider-fill {
+.mixer:not(.six-stems) .stem-3.muted .stem-slider-fill,
+.mixer:not(.six-stems) .stem.other.muted .stem-slider-fill {
   background: #b0c0ce;
   opacity: .35;
 }
@@ -1770,6 +1431,20 @@ dialog small { line-height: 1.6; margin-top: 8px; }
   color: var(--text-primary);
 }
 .url-input:focus { outline: 2px solid var(--mygo-blue); border-color: var(--mygo-blue); }
+textarea.url-input { resize: vertical; min-height: 100px; font-family: inherit; }
+.youtube-queue { margin: 0 12px 12px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; }
+.queue-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.queue-heading h3 { font-size: 12px; min-width: 0; word-break: keep-all; line-height: 1.5; }
+.queue-heading button { flex-shrink: 0; white-space: nowrap; }
+#queue-items { list-style: none; padding: 0; margin: 8px 0 0; max-height: 260px; overflow-y: auto; }
+#queue-items li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--border); }
+.queue-item-info { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 11px; }
+.queue-item-info > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.queue-state { color: var(--text-secondary); }
+.queue-item-info small { flex-basis: 100%; overflow-wrap: anywhere; color: var(--text-secondary); }
+#queue-items li[data-state="failed"] .queue-item-info, #queue-items li[data-state="cancelled"] .queue-item-info { flex-basis: 100%; }
+#queue-items li[data-state="running"] .queue-state { color: var(--mygo-blue); }
+#queue-items li[data-state="failed"] .queue-state, #queue-error { color: var(--danger, #b23b46); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
 .dialog-header-row {
   display: flex;
@@ -1960,3 +1635,63 @@ dialog#theme-dialog:not([open]) {
   .speed-control-group { order: 2; width: auto; max-width: 200px; justify-self: auto; }
   .master-volume-group { order: 3; width: auto; max-width: 160px; justify-self: auto; justify-content: center; }
 }
+
+/* Four-part card typography and controls are shared with six parts. */
+.mixer.six-stems {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  min-height: 0; max-height: none; margin: 0;
+  container-type: size; container-name: six-mixer;
+}
+.six-stems .stem { min-height: 0; padding: 10px 16px; gap: 8px; }
+.six-stems .stem-slider-group, .six-stems .stem-top, .six-stems .stem-bottom { margin-top: 0; margin-bottom: 0; }
+.six-stems .part-vocals { --part-color: var(--part-vocals); --part-bg: var(--part-vocals-bg); --part-subtle: var(--part-vocals-subtle); --part-text: var(--part-vocals-text); --part-border: var(--part-vocals-border); }
+.six-stems .part-drums { --part-color: var(--part-drums); --part-bg: var(--part-drums-bg); --part-subtle: var(--part-drums-subtle); --part-text: var(--part-drums-text); --part-border: var(--part-drums-border); }
+.six-stems .part-bass { --part-color: var(--part-bass); --part-bg: var(--part-bass-bg); --part-subtle: var(--part-bass-subtle); --part-text: var(--part-bass-text); --part-border: var(--part-bass-border); }
+.six-stems .part-guitar { --part-color: var(--part-guitar); --part-bg: var(--part-guitar-bg); --part-subtle: var(--part-guitar-subtle); --part-text: var(--part-guitar-text); --part-border: var(--part-guitar-border); }
+.six-stems .part-piano { --part-color: var(--part-piano); --part-bg: var(--part-piano-bg); --part-subtle: var(--part-piano-subtle); --part-text: var(--part-piano-text); --part-border: var(--part-piano-border); }
+.six-stems .part-other { --part-color: var(--part-other); --part-bg: var(--part-other-bg); --part-subtle: var(--part-other-subtle); --part-text: var(--part-other-text); --part-border: var(--part-other-border); }
+.six-stems .stem {
+  --stem-color: var(--part-color); --stem-accent: var(--part-color); --icon-color: var(--part-color);
+  --number-color: var(--part-color); --track-color: var(--part-color); --stripe: var(--part-color);
+  --stem-subtle: var(--part-subtle); --stem-badge-bg: var(--part-bg);
+  --stem-badge-text: var(--part-text); --stem-badge-border: var(--part-border);
+}
+.six-stems .stem-bottom { gap: 6px; }
+.six-stems .stem-quick-group { gap: 4px; flex-shrink: 1; }
+.six-stems .stem-quick-btn { flex: 0 0 44px; }
+@media (max-width: 960px) { .six-stems .stem { padding-left: 12px; padding-right: 12px; } }
+.theme-select { display: flex; align-items: center; gap: 10px; border: 0; background: transparent; color: var(--text-primary); text-align: left; font-size: 15px; font-weight: 700; padding: 0; width: 100%; }
+.theme-select small { margin-left: auto; font-size: 11px; color: var(--text-secondary); }
+.theme-card-actions { display: flex; justify-content: flex-end; gap: 6px; }
+#theme-dialog > * { flex-shrink: 0; }
+#theme-dialog .theme-grid { flex: 1; min-height: 0; flex-shrink: 1; }
+#theme-create { margin: 8px 0; }
+.theme-editor { width: min(600px,94vw); max-height: 90vh; overflow-y: auto; }
+.theme-form { display: flex; flex-direction: column; gap: 10px; }
+.theme-form label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--text-secondary); }
+.theme-form input,.theme-form select { width: 100%; min-width: 0; padding: 7px; border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); background: var(--bg-card); }
+.theme-color-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.theme-color-input { display: flex; gap: 8px; align-items: center; }
+.theme-color-input .theme-member-dot { flex-shrink: 0; width: 18px; height: 18px; border: 1px solid var(--border); }
+.theme-draft-preview { display: flex; flex-direction: column; gap: 7px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
+[data-theme^="custom-"] .button.primary { color: var(--primary-contrast); }
+/* Only vertical spacing is compressed when three rows have limited height. */
+@media (max-height: 740px) {
+ .workspace:has(.six-stems) .player { gap: 8px; }
+ .workspace:has(.six-stems) { padding-top: 10px; padding-bottom: 10px; }
+ .workspace:has(.six-stems) .now-playing { padding: 6px 10px; }
+ .workspace:has(.six-stems) #cover { width: 36px; height: 36px; }
+}
+.theme-color-input input[type="color"] { flex: 0 0 34px; width: 34px; height: 34px; padding: 2px; cursor: pointer; }
+.theme-color-input input:not([type="color"]) { flex: 1; }
+
+@container six-mixer (max-height: 440px) {
+ .stem { padding-top: 6px; padding-bottom: 6px; gap: 4px; }
+ .stem-slider-footer { display: none; }
+ .stem-slider-rail { height: 12px; }
+}
+
+/* Give the six-part mixer room by tightening the console instead of its text/buttons. */
+.workspace:has(.six-stems) .player-deck { padding: 12px 16px; gap: 10px; }
+.workspace:has(.six-stems) .timeline-section { gap: 12px; padding-bottom: 12px; }

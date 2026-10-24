@@ -7,7 +7,7 @@ unsafe extern "C" {
     fn bm_create(offline: c_int) -> *mut c_void;
     fn bm_destroy(engine: *mut c_void);
     fn bm_error(engine: *mut c_void) -> *const c_char;
-    fn bm_load(engine: *mut c_void, paths: *const *const c_char) -> c_int;
+    fn bm_load_parts(engine: *mut c_void, paths: *const *const c_char, count: u32) -> c_int;
     fn bm_play(engine: *mut c_void, bpm: c_int) -> c_int;
     fn bm_pause(engine: *mut c_void);
     fn bm_seek(engine: *mut c_void, seconds: f64);
@@ -30,11 +30,11 @@ impl Audio {
         if engine.is_null() { Err("재생 엔진 생성에 실패했습니다.".into()) } else { Ok(Self(engine)) }
     }
     fn error(&self) -> String { unsafe { CStr::from_ptr(bm_error(self.0)).to_string_lossy().into_owned() } }
-    pub fn load(&mut self, paths: &[Option<String>; 4]) -> Result<(), String> {
+    pub fn load(&mut self, paths: &[Option<String>]) -> Result<(), String> {
         let strings: Result<Vec<_>, _> = paths.iter().map(|p| CString::new(p.as_deref().unwrap_or(""))).collect();
         let strings = strings.map_err(|_| "잘못된 파일 경로입니다.")?;
         let pointers: Vec<_> = strings.iter().map(|s| s.as_ptr()).collect();
-        if unsafe { bm_load(self.0, pointers.as_ptr()) } == 0 { Err(self.error()) } else { Ok(()) }
+        if unsafe { bm_load_parts(self.0, pointers.as_ptr(), pointers.len() as u32) } == 0 { Err(self.error()) } else { Ok(()) }
     }
     pub fn play(&mut self, bpm: Option<u16>) -> Result<(), String> {
         if unsafe { bm_play(self.0, bpm.unwrap_or(0).into()) } == 0 { Err(self.error()) } else { Ok(()) }

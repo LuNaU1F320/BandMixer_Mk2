@@ -187,7 +187,7 @@ public:
     void process_chunk_backward(const float* in_spec_out, const float* in_wave_out,
                                 float spec_mean, float spec_std,
                                 float wave_mean, float wave_std,
-                                float* out_recombined) const {
+                                float* out_recombined, size_t source_count = 4) const {
         constexpr size_t kChStride = kFqBins * kTimeFrames; // 688128
         constexpr size_t kSourceSpecStride = 4 * kChStride; // 4 channels * 688128
         constexpr size_t kSourceWaveStride = 2 * kSegmentSamples; // 2 channels * 343980
@@ -196,7 +196,7 @@ public:
         std::vector<float> ifft_im(DemucsFFT4096::kBins, 0.0f);
         std::vector<float> frame_out(kNfft);
 
-        for (size_t s = 0; s < 4; ++s) {
+        for (size_t s = 0; s < source_count; ++s) {
             const float* s_spec = in_spec_out + s * kSourceSpecStride;
             const float* s_wave = in_wave_out + s * kSourceWaveStride;
             float* s_out = out_recombined + s * kSourceWaveStride;

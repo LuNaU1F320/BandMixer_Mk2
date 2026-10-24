@@ -4,6 +4,7 @@ Reproducible FP32 ONNX export and parity verification for HTDemucs 955717e8-8726
 Records model settings, export structure, and numeric parity (max error, RMSE, SNR).
 """
 import hashlib
+import argparse
 import json
 import os
 import sys
@@ -138,6 +139,13 @@ def compute_istft_and_recombine(model: HTDemucs, x_out: torch.Tensor, xt_out: to
 
 
 def main():
+    global MODEL_PATH, EXPECTED_HASH
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--stems', type=int, choices=[4, 6], default=4)
+    args = parser.parse_args()
+    if args.stems == 6:
+        MODEL_PATH = ROOT / 'src-tauri/resources/models/5c90dfd2-34c22ccb.th'
+        EXPECTED_HASH = '34c22ccb381c6f9fdbf324f04e1e2fe21aaaf293f5ded163a162697ff9a02ddd'
     torch.set_num_threads(4)
     print("=== Step 1: Model Loading & Settings Verification ===")
     if not MODEL_PATH.is_file():
@@ -194,7 +202,7 @@ def main():
     print("Pure PyTorch Core decomposition verified perfectly!")
 
     print("\n=== Step 3: ONNX Export Probe ===")
-    onnx_path = ARTIFACTS_DIR / "htdemucs_core_fp32.onnx"
+    onnx_path = ARTIFACTS_DIR / ('htdemucs_6s_core_fp32.onnx' if args.stems == 6 else 'htdemucs_core_fp32.onnx')
     print(f"Target ONNX Path: {onnx_path}")
 
     # Prepare dummy inputs
@@ -304,7 +312,7 @@ def main():
             "all_finite": bool(torch.isfinite(ort_recomposed).all())
         }
     }
-    report_file = ARTIFACTS_DIR / "demucs_onnx_parity_report.json"
+    report_file = ARTIFACTS_DIR / ('demucs_6s_onnx_parity_report.json' if args.stems == 6 else 'demucs_onnx_parity_report.json')
     report_file.write_text(json.dumps(parity_report, indent=2), encoding="utf-8")
     print(f"\nParity report saved to: {report_file}")
 

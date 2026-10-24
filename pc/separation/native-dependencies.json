@@ -32,5 +32,12 @@
     "version": "2026.10.21",
     "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.10.21/yt-dlp.exe",
     "sha256": "33121d192d706e62f684a06f80918e3f3a8ba52ac3a65213b6951c39c7d9f555"
+  },
+  "model6": {
+    "file": "htdemucs_6s_core_fp32.onnx",
+    "sha256": "c7a833f541da2204bd5b9764a8c71d23c4d09f47dfecba3c9c1b9fdf385cc9e8",
+    "sourceWeightsSha256": "34c22ccb381c6f9fdbf324f04e1e2fe21aaaf293f5ded163a162697ff9a02ddd",
+    "precision": "float32",
+    "exportScript": "pc/scripts/export-demucs-onnx.py --stems 6"
   }
 }
