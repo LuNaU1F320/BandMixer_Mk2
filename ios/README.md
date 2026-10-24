@@ -41,6 +41,8 @@ Swift·WKWebView와 C++ 오디오 코어를 사용하는 iPhone·iPad 공용 앱
 
 ## 무료 계정으로 개인 기기에 설치
 
+지인이 본인 무료 Apple 계정으로 IPA를 서명하고 설치하는 단계별 안내는 [무료 계정 iLoader 설치 가이드](FREE_ACCOUNT_ILOADER_GUIDE.md)를 참고하세요.
+
 설치 파일을 만드는 실행에서는 Actions의 `build_only=true`, `upload_testflight=false`, `youtube_smoke=false`를 선택합니다. 이 경우 시뮬레이터 검사를 생략하고 기기용 Archive를 생성합니다. 기본값 `build_only=false`는 기존 iOS 18/26 검사를 유지합니다. 설치용 빌드 성공을 생략한 시뮬레이터 검사 통과로 기록하지 않습니다.
 
 유료 개발자 가입 없이 현재 Archive를 IPA로 묶고 Windows의 [iLoader](https://iloader.app/)에서 본인의 무료 Apple 계정으로 서명·설치할 수 있습니다. iTunes의 기기 연결 지원이 필요하며, 기기를 USB로 연결하고 신뢰한 뒤 `Import IPA`에서 설치 파일을 선택합니다. 계정 로그인과 2단계 인증은 프로그램에서 직접 진행합니다. 설치 후 기기의 개발자 모드 및 개발자 신뢰 설정을 확인합니다. 무료 서명은 7일마다 갱신해야 합니다.
