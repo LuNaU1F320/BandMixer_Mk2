@@ -1,112 +1,65 @@
-# BandMixer Mk2 Android 0.3.9.1 — SCNet (versionCode 12)
+# BandMixer Mk2 Android 0.4.0 (versionCode 13)
 
-Android 코드와 배포물은 이 디렉터리 안에 있습니다. Windows 앱에는 변경이 없습니다.
+기존 Kotlin·WebView·SCNet·AudioTrack 앱에 iOS 0.1.12의 기능을 통합한 개인 테스트 버전입니다. Android 8.0(API 26) 이상, compile/target SDK 34, 고정 의존성 버전을 유지합니다. PC와 iOS 네이티브 소스는 변경하지 않습니다.
 
-## 변경 내용
+## iOS에서 가져온 구현
 
-- SCNet 경량 모델을 기본으로 사용하는 속도 최적화 시험 버전입니다. direct 버퍼·ONNX 텐서를 재사용하고 CPU 4스레드·10% 중첩으로 처리합니다. 완전 무음 청크는 길이를 유지하며 추론을 생략합니다. 4파트와 FLAC은 유지하지만 기존 HTDemucs와 분리 결과는 달라질 수 있습니다.
-- 이전 동명 버전(versionCode 11) 위에 업데이트 설치할 수 있습니다. 배포 파일은 `BandMixer_Mk2_Mobile_0.3.9.1_SCNet.apk`이며 이전 APK도 보존합니다. 기존 곡을 다시 변환하거나 삭제하지 않습니다.
-- 연결이 끊기면 길이와 ETag/Last-Modified를 확인할 수 있는 응답만 Range/If-Range로 이어받습니다. 범위 응답을 검증하고, 서버가 전체 파일을 반환하면 기존 부분 파일을 덮어씁니다. 지원하지 않는 응답은 처음부터 다시 받습니다.
-- 완료 패널에 다운로드·분리 처리·전체 소요 시간을 표시합니다. 곡 폴더의 performance.json에는 모델 확인·세션 준비·디코딩·추론·합성·FLAC 저장 시간이 기록됩니다. 실제 휴대폰 속도 향상률은 미측정입니다.
+| iOS 기준 | Android 적용 |
+|---|---|
+| `Resources/Layout.css`, `Presentation.js` | Android 전용 레이아웃/표시 리소스. 선택 후 라이브러리 유지, 좁은 화면 1열·넓은 가로 2열, 불필요한 설명 숨김, URL/곡명 편집 유지 |
+| `CoverArtwork`, `WebController`, `prepareArtwork` | Android 이미지 선택·EXIF 방향 보정·긴 변 1024px 이하 JPEG 복사. 재시도 시 누락 커버만 재요청 |
+| `YouTubeSeparationQueue`, `SeparationJobs` | 서비스 소유 순차 대기열, 실행 중 링크 추가, 실패 후 다음 곡 처리, 재시도·제거, 재실행 후 수동 재개 |
+| `YouTubeSourceCache`, `BackgroundAudioDownloads` | NewPipeExtractor 유지. 서비스가 다운로드 소유, 완료 캐시 재사용, 검증 가능한 Range 자료는 중단 후 다음 요청에서도 재사용 |
+| `SeparationResumeCache`, 체크포인트/중첩 복원 | Kotlin SCNet의 완료 PCM·블록 SHA·offset·중첩 상태를 저장하고 최근 중단 한 곡 이어하기 |
+| `AudioFiles`, `SeparationWorker` | MediaCodec/MediaMuxer AAC-LC 128kbps 목표 M4A. 코덱별 실제 테스트 신호로 시작 지연 측정 후 원래 프레임 수로 복원 |
+| `SeparationDiagnostics`, 보호 모드 | 4GiB 이하/Android 저메모리 기기의 2스레드·메모리 보호, 취소 정리, bounded 진단 기록 |
+| `StemPlayer`, `AppModel` | AudioTrack 믹서의 서비스 소유, 잠금 재생, 오디오 포커스·출력 변경 시 정지, 실제 출력 위치 기반 표시 |
 
-- 파트 볼륨은 손잡이에서 시작한 가로 드래그로 조절합니다. 레일 터치는 볼륨을 바꾸지 않으며 세로 스크롤을 허용합니다. 값·게이지·손잡이 좌표는 0~100% 기준이고 기존 초과 음량은 100%로 제한합니다.
-- PC 조작 방식을 참고해 A/B 설정·유효한 구간 자동 켜기·반복 스위치·초기화·마커 이동/탐색을 연결했습니다. 실제 반복은 네이티브 믹서가 B 직전까지 기록한 뒤 A로 돌아갑니다. 곡 전환 시 구간은 초기화합니다.
+iOS의 Swift·WKWebView·AVAudioEngine·BGContinuedProcessingTask·background URLSession 코드를 Android에서 직접 실행하지 않습니다. Android 전용 표시 어댑터는 iOS에서 동작하지 않으며, 공유 HTML 변경은 iOS 브리지 회귀 검사도 수행합니다.
 
-- 진행 알림을 반복해서 눌러도 기존 앱 화면을 재사용합니다. 다운로드와 분리는 화면과 독립적인 포그라운드 서비스에서 실행됩니다. OS 강제 종료·강한 절전 제한 이후 작업 재개는 지원하지 않습니다.
+## 사용과 저장
 
-- 유튜브 정보 요청과 음원 전송의 일시적인 연결 끊김·타임아웃에 최대 3회 시도합니다. 음원 전송 응답 대기는 45초이며, 0.3.9.1부터 검증 가능한 경우 이어받습니다. 실패 시 단계·호스트·예외를 표시하며 HTTP 접근 거부와 요청 제한은 별도로 안내합니다.
+- 파일 선택 또는 유튜브 링크에서 44.1kHz 스테레오 PCM16 → SCNet CPU → 보컬·드럼·베이스·나머지 네 M4A를 생성합니다. 중간 WAV·FLAC은 만들지 않습니다. 디코딩·이어하기·재생 준비용 임시 PCM은 사용합니다.
+- 신규 곡에는 원래 PCM 프레임 수와 파트별 AAC 시작 지연/패딩을 저장합니다. 네 파트를 순차 디코딩해 길이를 확인한 다음 라이브러리에 원자적으로 등록합니다. 코덱 정렬 확인이나 저장 실패 시 미완성 곡을 등록하지 않습니다.
+- 기존 FLAC·WAV 곡과 볼륨·뮤트·배속 설정을 유지합니다. 자동 변환은 하지 않습니다. 기존 WAV→FLAC 명시적 변환은 유지하며 AAC 곡에는 적용하지 않습니다.
+- 커버를 누르면 사진을 선택할 수 있습니다. 원본 사진은 보존하며 취소·저장 실패 시 기존 커버를 유지합니다.
+- 유튜브 링크를 한 줄에 하나씩 추가합니다. 한 곡씩 다운로드→분리→저장하며, 일반 실패는 목록에 남기고 다음 곡을 진행합니다. 완료 항목은 숨깁니다.
+- 취소는 현재 곡을 중단하고 남은 링크를 대기로 유지합니다. 실패/중단 항목은 재시도·닫기가 가능하고, 대기 항목이 있으면 로컬 파일 분리를 시작할 수 없습니다.
+- 재실행 시 완료 곡 ID를 대조해 중복 등록을 막고 실행 중이던 항목은 중단 상태로 복원합니다. 자동으로 분리를 시작하지 않습니다.
+- 같은 음원을 재시도하면 입력/모델 해시와 완료 PCM 블록을 확인합니다. 유효한 중첩 상태가 있으면 그대로 이어가고, 중첩만 손상됐으면 이전 청크 하나를 재계산합니다. 입력·모델·완료 PCM 불일치는 새로 시작합니다.
+- 사용자 취소·항목 삭제는 작업 종료 후 해당 작업의 다운로드·이어하기·미완성 출력을 정리합니다. 다른 대기 항목이 공유하는 다운로드와 완료 곡은 보존합니다. 시스템·메모리 중단은 재시도 자료를 보존합니다.
+- 보호 모드에서는 분리 전 재생 준비 종료를 기다리고 분리 중 새 재생/디코딩을 차단합니다. 그 외 기기는 기존 4스레드 CPU 처리를 유지합니다. 기기 전반의 속도·메모리 개선을 실측했다고 주장하지 않습니다.
 
-- 파트 카드 볼륨·프리셋·뮤트는 재생 엔진에 즉시 전달하고 설정 저장만 지연합니다. 화면의 길게 누르기 텍스트 선택은 막고 제목·URL 입력창 편집은 유지합니다.
+다운로드/분리는 `dataSync`, 재생은 별도 `mediaPlayback` 포그라운드 서비스에서 실행합니다. 화면 재생성과 작업 수명은 분리하지만 OS의 강제 종료·절전 정책을 우회하거나 백그라운드 무제한 실행을 보장하지 않습니다. 앱 강제 종료 후에는 재시도/재개를 직접 누릅니다.
 
-- 재생·일시정지·처음으로·반복·메뉴·닫기·수정·추가·기본 음표 표시를 글꼴 기호 대신 SVG로 표시합니다. 재생 상태 변경 시 접근성 이름도 갱신합니다.
+## 모델과 진단
 
-- 원곡 표시 이름을 보존하고 라이브러리 화면 콜백과 커버 URL을 통일했습니다.
-- 서비스가 완료 결과를 먼저 원자적으로 저장합니다. 화면이 닫혀 있어도 결과가 등록됩니다.
-- 선택 곡의 PCM 준비는 백그라운드에서 한 번 실행합니다. 곡 변경 시 이전 준비를 취소합니다.
-- 실제 SCNet 4파트 모델을 APK에 포함했습니다. 설치 후 파일 분리는 오프라인으로 실행합니다.
-- 새 결과는 44.1kHz 스테레오 PCM16 기반 FLAC입니다. 파트는 보컬·드럼·베이스·나머지 악기입니다.
-- 기존 WAV 곡은 계속 읽습니다. 사용자가 **FLAC으로 변환**을 선택하면 파일 형식·기록된 길이·샘플레이트·채널을 확인하고 라이브러리 저장이 성공한 뒤 기존 WAV 파트 파일을 삭제합니다. 사용자가 선택한 원곡은 유지합니다. 기존 곡을 자동으로 일괄 변환하지 않습니다.
-- NewPipeExtractor v0.26.5를 사용합니다. 다운로드 실패 이유는 작업 패널에 유지합니다.
+모델·라이선스 원본은 `app/src/main/assets/models/model.json`과 해당 폴더에 있습니다.
 
-## 0.3.4 가벼운 FLAC 저장
-
-새 분리 결과는 네 개의 FLAC으로 저장합니다. 파일 헤더를 읽어 형식·기록된 프레임 수·44.1kHz·스테레오·16bit를 확인하며, 완료를 위한 전체 재디코딩·PCM 비교·검증용 임시 PCM 생성은 하지 않습니다. 인코더의 마지막 블록 처리와 프레임 수 확인은 유지합니다.
-
-기존 WAV 파트 파일은 선택 변환이 성공하면 삭제하고, 선택한 원곡 파일은 유지합니다. 변환 중 취소·실패 또는 라이브러리 저장 실패 시 기존 WAV를 보존합니다. 이미 재생 준비가 된 같은 곡은 변환 후에도 재생 캐시를 재사용합니다. 새 곡을 재생하기 위한 디코딩은 필요하지만 검증용 중복 디코딩은 없습니다.
-
-무음은 잘라내지 않습니다. 앞뒤 무음을 포함한 길이 보존과 PCM 일치는 개발·계측 테스트에서 검사합니다. 기본 헤더 검사는 파일 전체의 손상 여부를 보증하지 않으며, 실제 재생을 위한 디코딩 단계의 오류 처리는 유지합니다.
-
-## 모델
-
-`app/src/main/assets/models/model.json`에 출처·리비전·해시·입출력 규격이 있습니다.
-
-- 원본: starrytong/SCNet, revision `5d95bf96b19c3eede63248d171efeca8e3abb948`
-- 배포: demixr/scnet-executorch v0.1.2, revision `fae523107add29547b68be1730951524bdad6a2b`
-- 파일: `scnet_cpu.onnx`, 52,271,228 bytes
+- SCNet: `scnet_cpu.onnx`, 52,271,228 bytes
 - SHA-256: `a95d3f72d4744ec09144372ac916171adb27120665e0228ef3f3b85daf87e706`
-- 원 배포본의 IR 10 메타데이터만 IR 9로 맞췄고 그래프·학습 가중치는 유지합니다. 앱과 같은 ONNX Runtime 1.17.1 CPU에서 실행을 확인했습니다.
-- 7.8초(343,980 프레임)를 정규화한 STFT `[1,4,2049,338]`로 입력합니다. 출력 `[1,4,4,2049,338]`은 앱에서 역변환합니다. 10% 중첩 합성을 사용합니다.
-- 모델 출력 순서 `drums, bass, other, vocals`를 믹서 순서로 매핑합니다.
-- SCNet과 변환 배포 코드의 MIT 라이선스를 모델 폴더에 포함했습니다. 가중치 재배포 허가는 공식 저장소 이슈 35에서 확인했습니다.
-- 검증된 새 모델 복사 후 구형 HTDemucs 앱 내부 캐시만 정리합니다. 기존 곡·원곡은 유지합니다.
-- 빌드는 모델이 없거나 해시가 다르면 실패합니다. 모델 미포함 시뮬레이션은 없습니다.
+- ONNX Runtime 1.17.1 CPU, 7.8초 청크, 10% 중첩. 모델 입출력 순서와 기존 Kotlin DSP는 유지합니다.
+- `performance.json`: 곡별 처리 시간. 앱 전용 `Diagnostics/last-job.json`, `previous-job.json`: 최근 두 작업의 PSS 메모리·단계·진행 이후 시간·발열 상태(지원 OS)·중단 이벤트. 표본은 32개, 별도 이벤트는 16개로 제한합니다.
+- Android PSS 관측값은 iOS footprint와 동일한 지표가 아니며 OS가 프로세스를 종료한 내부 원인을 확정하지 않습니다.
 
-## 빌드와 자동 검사
+## 검사와 APK
 
-JDK 17 이상, Android SDK 34와 Gradle 8.4가 필요합니다. 로컬 검증은 JDK 18.0.2.1을 사용했습니다.
+저장소 루트의 [BUILD_PIPELINES.md](../BUILD_PIPELINES.md) Android 절차를 따릅니다. JDK 17+, SDK 34, Gradle 8.4가 필요합니다.
 
 ```powershell
-cd F:\workspace\BandMixer_Mk2\android
+node android/tools/test-web.cjs
+node android/tools/test-presentation.cjs
+node ios/scripts/test_bridge.cjs
+cd android
 .\gradlew.bat testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
-node .\tools\test-web.cjs
 ```
 
-네트워크 테스트는 기본적으로 건너뜁니다. 공개된 19초 테스트 영상을 실제로 다운로드하려면:
+개발 환경에서 Wrapper 배포본을 받지 않고 기존 Gradle을 재사용하려면 저장소 루트에서 `.tools/gradle-8.4/bin/gradle.bat -p android ... --offline --console=plain`을 사용합니다. 개인 JDK/SDK 경로는 소스에 기록하지 않습니다.
 
-```powershell
-$env:BANDMIXER_YOUTUBE_SMOKE = '1'
-.\gradlew.bat testDebugUnitTest --tests app.bandmixer.mk2.YouTubeNetworkTest --rerun-tasks
-Remove-Item Env:BANDMIXER_YOUTUBE_SMOKE
-```
+계측 APK를 만드는 것과 계측 검사를 실행하는 것은 다릅니다. 승인된 테스트 기기/에뮬레이터를 연결한 뒤 `connectedDebugAndroidTest`를 실행합니다. 새 AAC 경계/임펄스 정렬, 실제 모델의 연속/이어하기 PCM 일치, 기존 FLAC/WAV 검사를 포함합니다. 계측 검사는 별도 임시 디렉터리를 사용하고 새 모델 이어하기 검사가 사용자 이어하기 캐시를 대체하지 않도록 격리했습니다.
 
-호스트 SCNet 참조 및 시간 비교(개발용 Python, torch 및 별도 ORT 1.17.1 검사 환경 사용):
+유튜브 실네트워크 검사는 기본 생략합니다. 필요할 때만 `BANDMIXER_YOUTUBE_SMOKE=1`로 `YouTubeNetworkTest`를 별도 실행하고 환경 변수를 복구합니다. 호스트 모델 기준 도구는 `tools/check-scnet.py`이며 `--write-fixtures`를 명시하지 않으면 기준 데이터를 다시 만들지 않습니다.
 
-```powershell
-..\.venv\Scripts\python.exe .\tools\check-model.py
-```
+현재 전달 파일·해시·검사 결과와 미검증 사항은 [VALIDATION_0.4.0.md](VALIDATION_0.4.0.md), 변경 이력은 [PATCH_NOTES.md](PATCH_NOTES.md)에 기록합니다. 이전 0.3.9.1 결과는 [VALIDATION_0.3.9.1_SCNET.md](VALIDATION_0.3.9.1_SCNET.md)에 보존합니다.
 
-`tools/check-scnet.py`는 공식 PyTorch 전후처리와 ORT 1.17.1을 사용합니다. `--write-fixtures`를 명시하면 JVM/Android 검사 기준 데이터를 생성합니다. 개발용 구형 ORT가 없으면 `python -m pip install --target tools/ort117 onnxruntime==1.17.1 numpy==1.26.4`로 별도 설치합니다. 앱 실행에는 Python이 필요하지 않습니다. 구형 HTDemucs 모델과 도구는 비교용으로 tools/model-archive에 보관하며 APK에 포함하지 않습니다.
-
-## 실기기 검사
-
-USB 디버깅을 허용한 기기를 연결한 뒤:
-
-```powershell
-..\.tools\android-sdk\platform-tools\adb.exe devices -l
-.\gradlew.bat connectedDebugAndroidTest
-```
-
-계측 테스트는 앱 캐시와 임시 테스트 곡을 사용합니다. WAV 청크 읽기·48kHz 모노 변환·FLAC PCM 일치·취소 시 원본 보존·중복 등록·실제 모델 출력과 참조 PCM을 검사합니다.
-
-수동 확인:
-
-1. 신규 APK를 기존 앱 위에 업데이트 설치합니다. 라이브러리를 보존하려면 앱을 삭제하지 않습니다.
-2. 한글·공백·밑줄이 있는 원곡을 분리하고 목록 제목과 파트 재생을 확인합니다.
-3. 재생·일시정지·탐색·0.5/1.0/1.5배속·전체 반복·파트 뮤트·볼륨을 확인합니다.
-4. 기존 WAV 곡을 FLAC으로 변환하고 정상 재생과 실제 저장 용량을 확인합니다.
-5. 일반·단축·Shorts 링크를 내려받아 분리와 재생까지 확인합니다.
-6. 분리 중 화면을 닫았다 다시 열고 결과 등록을 확인합니다. 긴 곡에서 응답성·메모리·발열·재생 끊김을 확인합니다.
-
-## 제한
-
-- 이미 UUID로 저장된 제목은 원래 이름이 없어 자동 복구할 수 없습니다. 제목 편집 기능으로 수정할 수 있습니다.
-- 구버전에서 만들어진 네 파일은 실제 분리 결과가 아닐 수 있습니다. 원곡을 다시 분리해야 악기별 결과를 얻습니다.
-- 연결 기기가 없는 상태에서는 휴대폰에서의 AudioTrack 청취·성능·설치 동작을 검증할 수 없습니다.
-- 로그인·지역·연령 제한 또는 유튜브 서버 변경에 따른 모든 영상의 다운로드 성공을 보장하지 않습니다.
-- 이번 SCNet 빌드 검증 결과는 `VALIDATION_0.3.9.1_SCNET.md`에 기록합니다. 이전 동명 버전 기록 `VALIDATION_0.3.9.1.md`도 보존합니다.
-
-## 패치 노트 작성
-
-변경 이력은 [PATCH_NOTES.md](PATCH_NOTES.md)에 기록합니다. 기능 변경은 `미배포 변경`에 작성하고, 버전 변경 시 새 versionName/versionCode 항목으로 옮기며 실제 검증 범위와 미검증 사항을 구분합니다. 새 APK를 만들기 전에는 포함·배포 완료로 기록하지 않습니다.
-
-`./gradlew :app:verifyPatchNotes --offline`(Windows: `gradlew.bat`)로 APK 없이 독립 검사합니다. `preBuild`에서도 실행하며 `## versionName (versionCode) — ` 항목이 정확히 하나 있어야 합니다. 모델 검사와 분리된 문서 검사이며 앱 기능은 변경하지 않습니다.
+실기기에서는 앱을 삭제하지 않고 같은 서명의 APK로 업데이트한 뒤 기존 곡 보존, 신규 AAC 청취·4파트 정렬, 잠금 재생·전화·이어폰/USB 변경, 긴 곡/연속 대기열, 반복 취소 후 공간 회수, 강제 종료 후 수동 재시도를 확인합니다. 서명이 다르면 데이터 삭제로 우회하지 않습니다. Play Store/AAB·release 서명·SDK 상향은 이번 범위에 포함하지 않습니다.

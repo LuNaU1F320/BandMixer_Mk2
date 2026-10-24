@@ -11,7 +11,7 @@ import android.webkit.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import app.bandmixer.mk2.audio.MultiTrackPlayer
+import app.bandmixer.mk2.audio.PlaybackService
 import app.bandmixer.mk2.audio.PcmMath
 import app.bandmixer.mk2.databinding.ActivityMainBinding
 import app.bandmixer.mk2.library.*
@@ -24,7 +24,7 @@ import java.util.UUID
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var trackManager: TrackManager
-    private lateinit var player: MultiTrackPlayer
+    private val player get() = PlaybackService.player(applicationContext)
     private val gson = Gson()
     private val activityScope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
     private var service: SeparationService? = null
@@ -32,7 +32,28 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var currentJob = JobStatus()
     private var picking = false
     private var pageReady = false
-    private var loadedId: String? = null
+    private var loadedId: String?
+        get() = PlaybackService.loadedId
+        set(value) { PlaybackService.loadedId = value }
+    private var playbackBound = false
+    private val playbackConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            player.onStateChanged = { _, _, _ -> runOnUiThread { if (!isDestroyed) sendPlayback() } }
+            trackManager.getSelectedTrack()?.let { if (loadedId != it.id || !player.ready) selectTrack(it.id) }
+        }
+        override fun onServiceDisconnected(name: ComponentName?) { }
+    }
+    private var coverTrackId: String? = null
+    private val coverPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        val id = coverTrackId; coverTrackId = null
+        if (uri != null && id != null) activityScope.launch {
+            try {
+                withContext(Dispatchers.IO) { CoverArtwork.replace(applicationContext, id, uri) }
+                sendLibraryUpdate()
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { showError(e.message ?: "커버를 저장하지 못했습니다.") }
+        }
+    }
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -94,14 +115,14 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater); setContentView(binding.root)
         trackManager = TrackManager.get(this)
-        player = MultiTrackPlayer(this)
+        playbackBound = bindService(Intent(this, PlaybackService::class.java), playbackConnection, Context.BIND_AUTO_CREATE)
         player.onStateChanged = { _, _, _ -> runOnUiThread { if (!isDestroyed) sendPlayback() } }
         setupWebView()
         bound = bindService(Intent(this, SeparationService::class.java), connection, Context.BIND_AUTO_CREATE)
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             permissions.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        trackManager.getSelectedTrack()?.let { selectTrack(it.id) }
+        trackManager.getSelectedTrack()?.let { if (loadedId != it.id || !player.ready) selectTrack(it.id) }
     }
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
@@ -115,7 +136,7 @@ class MainActivity : AppCompatActivity() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = request?.url?.host != "appassets.androidplatform.net"
             override fun onPageFinished(view: WebView?, url: String?) { pageReady = true; sendLibraryUpdate(); sendPlayback() }
         }
-        binding.webView.addJavascriptInterface(AppBridge(), "AndroidBridge")
+        binding.webView.addJavascriptInterface(AppBridge(), "AndroidNative")
         binding.webView.loadUrl("https://appassets.androidplatform.net/assets/web/index.html")
     }
     private fun emit(callback: String, payload: Any) {
@@ -133,17 +154,21 @@ class MainActivity : AppCompatActivity() {
     private fun sendLibraryUpdate() { emit("onLibraryViewUpdate", view()); sendPlayback() }
     private fun sendJobUpdate(status: JobStatus) = emit("onJobProgress", status)
     private fun showError(message: String) {
-        currentJob = JobStatus(false, "error", message, null); sendJobUpdate(currentJob)
+        currentJob = if (currentJob.active) currentJob.copy(detail = message)
+            else JobStatus(false, "error", message, null, currentJob.queue)
+        sendJobUpdate(currentJob)
     }
     private fun selectTrack(id: String) {
         val track = trackManager.getTrack(id) ?: return
-        trackManager.setSelectedId(id); loadedId = id
-        player.loadStems(PcmMath.STEMS.map { trackManager.getStemFile(id, it) })
+        if (player.blockedForSeparation) { showError("메모리 보호를 위해 분리 완료 후 재생할 수 있습니다."); return }
+        trackManager.setSelectedId(id)
+        if (loadedId != id || !player.ready) player.loadStems(PcmMath.STEMS.map { trackManager.getStemFile(id, it) }, track.aac)
+        loadedId = id
         player.applySettings(track.settings, trackManager.getLibrary().masterVolume)
         sendLibraryUpdate(); sendPlayback()
     }
     private fun startJob(intent: Intent) {
-        if (currentJob.active) return
+        if (currentJob.active && intent.action !in listOf(SeparationService.ACTION_START_YOUTUBE, SeparationService.ACTION_RETRY)) return
         currentJob = JobStatus(true, "starting", "작업을 준비하고 있습니다.", null)
         sendJobUpdate(currentJob)
         try { ContextCompat.startForegroundService(this, intent) }
@@ -153,16 +178,25 @@ class MainActivity : AppCompatActivity() {
         if (!isDestroyed) try { action() } catch (e: Exception) { showError(e.message ?: "작업에 실패했습니다.") }
     } }
     inner class AppBridge {
+        @JavascriptInterface fun getCapabilities(): String = "{\"supportsYoutubeQueue\":true,\"keepsLibraryOpenOnSelection\":true}"
+        @JavascriptInterface fun pickCover(id: String) { ui { if (trackManager.getTrack(id) != null) { coverTrackId = id; coverPicker.launch("image/*") } } }
+        @JavascriptInterface fun removeQueuedYouTube(id: String) { ui { service?.removeQueuedYouTube(id) } }
+        @JavascriptInterface fun retryQueuedYouTube(id: String) { ui {
+            startJob(Intent(this@MainActivity, SeparationService::class.java).setAction(SeparationService.ACTION_RETRY).putExtra(SeparationService.EXTRA_TRACK_ID, id))
+        } }
+        @JavascriptInterface fun resumeYouTubeQueue() { ui {
+            startJob(Intent(this@MainActivity, SeparationService::class.java).setAction(SeparationService.ACTION_RESUME))
+        } }
         @JavascriptInterface fun getLibraryView(): String = gson.toJson(view())
         @JavascriptInterface fun selectTrack(id: String) { ui { this@MainActivity.selectTrack(id) } }
-        @JavascriptInterface fun play() { ui { player.play() } }
+        @JavascriptInterface fun play() { ui { if (!player.blockedForSeparation && player.ready) ContextCompat.startForegroundService(this@MainActivity, Intent(this@MainActivity, PlaybackService::class.java).setAction(PlaybackService.ACTION_PLAY)) } }
         @JavascriptInterface fun pause() { ui { player.pause() } }
         @JavascriptInterface fun seek(seconds: Double) { ui { player.seek(seconds) } }
         @JavascriptInterface fun setLoopRange(id: String, start: Double, end: Double, enabled: Boolean) { ui {
             if (loadedId == id) player.setLoopRange(start, end, enabled)
         } }
         @JavascriptInterface fun pickAndSeparateAudio() { ui {
-            if (!currentJob.active && !picking) { picking = true; picker.launch("audio/*") }
+            if (!currentJob.active && currentJob.queue?.items?.none { it.state == "waiting" } != false && !picking) { picking = true; picker.launch("audio/*") }
         } }
         @JavascriptInterface fun startYoutubeSeparation(url: String) { ui {
             startJob(Intent(this@MainActivity, SeparationService::class.java).apply {
@@ -174,7 +208,7 @@ class MainActivity : AppCompatActivity() {
                 action = SeparationService.ACTION_CONVERT_FLAC; putExtra(SeparationService.EXTRA_TRACK_ID, id)
             })
         } }
-        @JavascriptInterface fun cancelSeparation() { service?.cancelSeparation() }
+        @JavascriptInterface fun cancelSeparation() { ui { service?.cancelSeparation() } }
         @JavascriptInterface fun previewStemGain(id: String, index: Int, gain: Float, muted: Boolean) { ui {
             if (loadedId == id) player.previewStemGain(index, gain, muted)
         } }
@@ -202,8 +236,9 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         service?.onProgressUpdate = null; service?.onCompletion = null
         if (bound) unbindService(connection)
-        activityScope.cancel(); player.release()
-        binding.webView.removeJavascriptInterface("AndroidBridge"); binding.webView.destroy()
+        activityScope.cancel(); player.onStateChanged = null
+        if (playbackBound) unbindService(playbackConnection)
+        binding.webView.removeJavascriptInterface("AndroidNative"); binding.webView.destroy()
         super.onDestroy()
     }
 }

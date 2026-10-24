@@ -72,6 +72,7 @@ class TrackManager private constructor(context: Context) {
         commit(snapshot().apply { tracks.add(track); selectedId = trackId })
         return track
     }
+    @Synchronized fun updateCover(id: String, file: File): Boolean = update(id) { it.cover = relative(file) }
     @Synchronized fun replaceStems(id: String, files: List<File>): Boolean {
         require(files.size == 4 && files.all { it.isFile && it.length() > 42 })
         val next = snapshot()
